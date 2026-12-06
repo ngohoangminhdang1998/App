@@ -903,6 +903,15 @@ export function captionedName(dir: string, video: string): string {
   }
 }
 
+/** Draws a self-contained HTML page at an exact size and saves it as PNG; `check` runs in the page first and may throw. */
+export async function renderHtmlPng(width: number, height: number, html: string, out: string, check?: (page: Page) => Promise<void>): Promise<string> {
+  await withPage(width, height, html, async (page) => {
+    if (check) await check(page);
+    await page.screenshot({ path: out, type: "png" });
+  });
+  return out;
+}
+
 // A closing card for an ad or a film: big centred words over the film's own last frame, blurred and darkened, so the
 // card belongs to the film instead of cutting to a flat colour. Drawn by the same headless Chrome as the captions
 // (ffmpeg here has no text filters). Type is sized from the frame's short side, so a vertical 9:16 card reads on a phone.

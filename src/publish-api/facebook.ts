@@ -99,6 +99,178 @@ const SCOPES = [
   "publish_video",
 ].join(",");
 
+/** Graph / Meta messages when the saved access token is dead. */
+export function isFacebookTokenExpiredMessage(msg: string): boolean {
+  return /session has expired|expired on|error validating access token|invalid oauth|190\b/i.test(msg);
+}
+
+function appCredentials(): { appId: string; secret: string } | undefined {
+  const fb = loadPublishApiSettings().facebook;
+  const appId = (fb.appId || fb.clientId)?.trim();
+  const secret = (fb.appSecret || fb.clientSecret)?.trim();
+  if (!appId || !secret) return undefined;
+  return { appId, secret };
+}
+
+async function debugTokenExpiry(inputToken: string): Promise<string | undefined> {
+  const creds = appCredentials();
+  if (!creds) return undefined;
+  const appToken = `${creds.appId}|${creds.secret}`;
+  try {
+    const res = await fetch(
+      `${GRAPH}/debug_token?input_token=${encodeURIComponent(inputToken)}&access_token=${encodeURIComponent(appToken)}`,
+    );
+    const body = (await res.json()) as { data?: { expires_at?: number; data_access_expires_at?: number } };
+    const exp = body.data?.expires_at;
+    if (!exp || exp === 0) return undefined;
+    return new Date(exp * 1000).toISOString();
+  } catch {
+    return undefined;
+  }
+}
+
+async function pickPageFromUserToken(
+  userToken: string,
+  wantPageId?: string,
+): Promise<{ id: string; name: string; access_token: string }> {
+  const pages = await graphGet<{ data?: { id: string; name: string; access_token: string }[] }>(
+    "/me/accounts?fields=id,name,access_token",
+    userToken,
+  );
+  const want = wantPageId?.trim();
+  const page = want ? pages.data?.find((p) => p.id === want) : pages.data?.[0];
+  if (!page?.access_token) {
+    throw new Error(
+      want
+        ? `Facebook Page ${want} not found on this account. Check Page ID in Settings.`
+        : "No Facebook Page on this account. Create a Page or enter Page ID in Settings.",
+    );
+  }
+  return page;
+}
+
+async function persistFacebookSession(fields: PlatformApiFields): Promise<void> {
+  const pageTok = fields.accessToken?.trim();
+  const expiresAt = pageTok ? await debugTokenExpiry(pageTok) : undefined;
+  savePublishApiSettings({
+    platform: "facebook",
+    fields: { ...fields, ...(expiresAt ? { expiresAt } : {}) },
+  });
+}
+
+/** Pasted Explorer token: user token → store refresh + Page token; Page token → keep as-is. */
+export async function facebookNormalizePastedToken(
+  accessToken: string,
+  pageId?: string,
+): Promise<PlatformApiFields | null> {
+  const token = accessToken.trim();
+  if (!token) return null;
+  try {
+    const pages = await graphGet<{ data?: { id: string; name: string; access_token: string }[] }>(
+      "/me/accounts?fields=id,name,access_token",
+      token,
+    );
+    if (pages.data?.length) {
+      const page = await pickPageFromUserToken(token, pageId);
+      return {
+        accessToken: page.access_token,
+        pageId: page.id,
+        pageName: page.name,
+        refreshToken: token,
+      };
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (!isFacebookTokenExpiredMessage(msg) && !/accounts/i.test(msg)) throw e;
+  }
+  try {
+    const me = await graphGet<{ id?: string; name?: string }>("/me?fields=id,name", token);
+    if (me.id) {
+      return { accessToken: token, pageId: pageId?.trim() || me.id, pageName: me.name };
+    }
+  } catch {
+    /* not a page token */
+  }
+  return null;
+}
+
+async function maybeRefreshLongLivedUserToken(userToken: string): Promise<string> {
+  const creds = appCredentials();
+  if (!creds) return userToken;
+  try {
+    const q = new URLSearchParams({
+      grant_type: "fb_exchange_token",
+      client_id: creds.appId,
+      client_secret: creds.secret,
+      fb_exchange_token: userToken,
+    });
+    const res = await fetch(`${GRAPH}/oauth/access_token?${q}`);
+    const body = (await res.json()) as { access_token?: string };
+    return body.access_token?.trim() || userToken;
+  } catch {
+    return userToken;
+  }
+}
+
+async function verifyPageToken(token: string, pageId: string): Promise<boolean> {
+  const me = await graphGet<{ id?: string }>("/me?fields=id", token);
+  return !me.id || me.id === pageId;
+}
+
+/** Resolve a working Page token — refreshes from the saved user token (OAuth / long-lived) when needed. */
+export async function ensureFacebookPageToken(opts?: { forceRefresh?: boolean }): Promise<{ token: string; pageId: string }> {
+  const fb = loadPublishApiSettings().facebook;
+  const pageId = fb.pageId?.trim();
+  const pageToken = fb.accessToken?.trim();
+  const userToken = fb.refreshToken?.trim();
+  const exp = fb.expiresAt ? Date.parse(fb.expiresAt) : 0;
+  const pageFresh = pageToken && pageId && (!exp || exp > Date.now() + 120_000);
+
+  if (!opts?.forceRefresh && pageFresh) {
+    try {
+      if (await verifyPageToken(pageToken, pageId)) return { token: pageToken, pageId };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (!isFacebookTokenExpiredMessage(msg)) throw e;
+    }
+  } else if (!opts?.forceRefresh && pageToken && pageId) {
+    try {
+      if (await verifyPageToken(pageToken, pageId)) return { token: pageToken, pageId };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (!isFacebookTokenExpiredMessage(msg)) throw e;
+    }
+  }
+
+  if (!userToken) {
+    throw new Error(
+      "Facebook token hết hạn. Settings → Publish API → Connect Facebook (một lần). Sau đó Publish / Retry tự làm mới Page token — không cần dán lại.",
+    );
+  }
+
+  try {
+    await graphGet<{ id?: string }>("/me?fields=id", userToken);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (isFacebookTokenExpiredMessage(msg)) {
+      throw new Error(
+        "Facebook đã hết phiên (~60 ngày). Settings → Publish API → Connect Facebook lại, rồi bấm Retry.",
+      );
+    }
+    throw e;
+  }
+
+  const user = await maybeRefreshLongLivedUserToken(userToken);
+  const page = await pickPageFromUserToken(user, pageId);
+  await persistFacebookSession({
+    accessToken: page.access_token,
+    pageId: page.id,
+    pageName: page.name,
+    refreshToken: user,
+  });
+  return { token: page.access_token, pageId: page.id };
+}
+
 export function facebookAuthorizeUrl(state: string): string {
   const fb = loadPublishApiSettings().facebook;
   const appId = (fb.appId || fb.clientId)?.trim();
@@ -154,21 +326,12 @@ export async function facebookExchangeCode(code: string): Promise<void> {
         : "No Facebook Page on this account. Create a Page or enter Page ID in Settings.",
     );
   }
-  const fields: PlatformApiFields = {
+  await persistFacebookSession({
     accessToken: page.access_token,
     pageId: page.id,
     pageName: page.name,
     refreshToken: userToken,
-  };
-  savePublishApiSettings({ platform: "facebook", fields });
-}
-
-async function pageToken(): Promise<{ token: string; pageId: string }> {
-  const fb = loadPublishApiSettings().facebook;
-  if (!fb.pageId || !fb.accessToken) {
-    throw new Error("Facebook: điền Page ID + Page access token trong Settings → Publish API.");
-  }
-  return { token: fb.accessToken, pageId: fb.pageId };
+  });
 }
 
 function shouldFallbackFromReels(msg: string): boolean {
@@ -298,9 +461,11 @@ async function publishViaReelsApi(
   return { url: `https://www.facebook.com/reel/${videoId}`, videoId };
 }
 
-/** Page video / Reel on Facebook (tries Reels API, falls back to classic Page video upload). */
-export async function facebookUploadReel(opts: { videoPath: string; description: string; publishAt?: Date }) {
-  const { token, pageId } = await pageToken();
+async function facebookUploadReelOnce(
+  opts: { videoPath: string; description: string; publishAt?: Date },
+  creds: { token: string; pageId: string },
+) {
+  const { token, pageId } = creds;
   const me = await graphGet<{ id?: string }>("/me?fields=id", token);
   if (me.id && me.id !== pageId) {
     throw new Error(
@@ -319,5 +484,18 @@ export async function facebookUploadReel(opts: { videoPath: string; description:
       const fb = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
       throw new Error(`Reels API failed: ${msg}\n\nPage video fallback: ${fb}`);
     }
+  }
+}
+
+/** Page video / Reel on Facebook (tries Reels API, falls back to classic Page video upload). */
+export async function facebookUploadReel(opts: { videoPath: string; description: string; publishAt?: Date }) {
+  let creds = await ensureFacebookPageToken();
+  try {
+    return await facebookUploadReelOnce(opts, creds);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!isFacebookTokenExpiredMessage(msg)) throw err;
+    creds = await ensureFacebookPageToken({ forceRefresh: true });
+    return await facebookUploadReelOnce(opts, creds);
   }
 }

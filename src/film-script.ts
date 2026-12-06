@@ -177,24 +177,116 @@ export function assetKindLabel(kind: ListedKind): string {
   return "UNKNOWN";
 }
 
+const STATUS_LABEL: Record<string, string> = {
+  pending: "PENDING",
+  generating: "GENERATING",
+  waiting_flow: "WAITING FOR FLOW",
+  generated: "GENERATED",
+  renaming: "RENAMING",
+  downloading: "DOWNLOADING",
+  downloaded: "DOWNLOADED",
+  cleaning_up: "CLEANING UP",
+  ready_to_merge: "READY TO MERGE",
+  generated_on_flow: "ON FLOW",
+  completed: "COMPLETED",
+  failed: "FAILED",
+  cancelled: "CANCELLED",
+  skipped: "SKIPPED",
+  download_failed: "DOWNLOAD_FAILED",
+  policy_blocked: "BLOCKED",
+};
+
 export function statusBadge(status: string): string {
-  const key = String(status || "pending").toLowerCase();
-  const known = [
-    "pending",
-    "generating",
-    "waiting_flow",
-    "generated_on_flow",
-    "completed",
-    "failed",
-    "skipped",
-    "download_failed",
-  ];
-  if (known.includes(key)) {
-    if (key === "generated_on_flow") return "ON FLOW";
-    if (key === "waiting_flow") return "WAITING FOR FLOW";
-    return key.toUpperCase();
+  return STATUS_LABEL[String(status || "pending").toLowerCase()] ?? "PENDING";
+}
+
+// ---- Film Series episodes ----------------------------------------------------------------------------------------
+// A scene is skipped only when its own local clip verifies. Anything found in Google Flow (a title like 0001-1, a
+// prompt, a scene number) proves nothing: numbers repeat across series and episodes.
+
+export type EpisodeScene = {
+  selected?: boolean;
+  status?: string;
+  prompt?: string;
+  jobId?: string;
+  attemptId?: string;
+  flowStage?: string;
+  flowSourceTitle?: string;
+  cleanupPending?: boolean;
+};
+
+export type EpisodeSceneAction = "skip" | "skip-verified" | "poll" | "resume-rename" | "resume-download" | "empty" | "generate";
+
+export function episodeSceneAction(scene: EpisodeScene, opts: { verified: boolean; jobActive: boolean }): EpisodeSceneAction {
+  if (!scene.selected || scene.status === "skipped") return "skip";
+  if (scene.status === "ready_to_merge" || scene.status === "completed") return "skip";
+  if (scene.flowStage === "DELETED_FROM_FLOW" && !scene.cleanupPending) return "skip";
+  if (opts.verified) {
+    // A verified local file means download finished; never pull from Flow again (only cleanup if still pending).
+    if (scene.cleanupPending) return "skip";
+    return "skip-verified";
   }
-  return "PENDING";
+  if (opts.jobActive && scene.jobId) return "poll";
+  // Only a clip made by THIS scene's own attempt may be finished instead of generated again.
+  if (scene.attemptId) {
+    if (scene.flowStage === "GENERATED" && scene.flowSourceTitle) return "resume-rename";
+    if (scene.flowStage === "RENAMED" || scene.flowStage === "DOWNLOADING" || scene.flowStage === "DOWNLOADED") return "resume-download";
+  }
+  if (!String(scene.prompt || "").trim()) return "empty";
+  return "generate";
+}
+
+/** Scene status shown while its job runs, from the job's recorded Flow stage. */
+export function episodeSceneStatusFromJob(job: { status?: string; stage?: string; cleanup_pending?: boolean; files?: string[] } | undefined): string {
+  if (!job) return "failed";
+  if (job.status === "failed") return "failed";
+  if (job.status === "cancelled") return "cancelled";
+  if (job.status === "done") return job.files?.length ? "ready_to_merge" : "failed";
+  if (job.status === "queued" && !job.stage) return "generating";
+  switch (job.stage) {
+    case "GENERATED":
+      return "renaming";
+    case "RENAMED":
+    case "DOWNLOADING":
+      return "downloading";
+    case "DOWNLOADED":
+      return "cleaning_up";
+    case "DELETED_FROM_FLOW":
+      return "ready_to_merge";
+    default:
+      return "generating";
+  }
+}
+
+export type EpisodeCounts = { scenes: number; generated: number; downloaded: number; failed: number; completed: number };
+
+const GENERATED_OR_LATER = new Set(["generated", "renaming", "downloading", "downloaded", "cleaning_up", "ready_to_merge", "completed"]);
+const DOWNLOADED_OR_LATER = new Set(["downloaded", "cleaning_up", "ready_to_merge", "completed"]);
+
+export function episodeCounts(scenes: EpisodeScene[]): EpisodeCounts {
+  const picked = scenes.filter((s) => s.selected !== false && s.status !== "skipped");
+  return {
+    scenes: picked.length,
+    generated: picked.filter((s) => GENERATED_OR_LATER.has(String(s.status))).length,
+    downloaded: picked.filter((s) => DOWNLOADED_OR_LATER.has(String(s.status))).length,
+    failed: picked.filter((s) => s.status === "failed" || s.status === "policy_blocked").length,
+    completed: picked.filter((s) => s.status === "completed").length,
+  };
+}
+
+/** Progress that never reads 100% while a required step is still open: merge and cover count as the last steps. */
+export function episodeProgress(counts: EpisodeCounts, merged: boolean): number {
+  if (!counts.scenes) return 0;
+  const sceneShare = (counts.downloaded / counts.scenes) * 90;
+  return Math.min(merged ? 100 : 99, Math.round(sceneShare + (merged ? 10 : 0)));
+}
+
+/** MAX + 1 over the numbers given; an empty series starts at 1. */
+export function nextNumber(existing: (number | string | undefined | null)[]): number {
+  return existing.reduce<number>((m, v) => {
+    const n = Number(String(v ?? "").trim());
+    return Number.isInteger(n) && n > m ? n : m;
+  }, 0) + 1;
 }
 
 /** Play order for merge: 0001-2 → 2, then bare numeric titles (1,2,3…), then stem digits. */
@@ -260,7 +352,7 @@ export function sceneReadyForMerge(scene: {
 }): boolean {
   if (sceneReadyOnFlow(scene)) return true;
   const st = String(scene.status || "").toLowerCase();
-  return st === "completed" && Boolean(String(scene.file || "").trim());
+  return (st === "completed" || st === "ready_to_merge") && Boolean(String(scene.file || "").trim());
 }
 
 /** TedVerse Prompt Format V2 — explicit LANGUAGE AND AUDIO + AUDIO blocks (tested for Vietnamese on Google Flow). */
@@ -519,11 +611,77 @@ export function queueGate(paused: boolean, stop: boolean): "wait" | "stop" | "go
   return "go";
 }
 
+/** budget <= 0 means no credit cap (Auto Film). */
 export function overBudget(spent: number, next: number, budget: number): boolean {
+  if (!Number.isFinite(budget) || budget <= 0) return false;
   return spent + next > budget;
 }
 
 // What to do with one scene. Completed work is never submitted again.
+/** Scene rows that look in-flight in the UI while a queue job may still exist. */
+export const FILM_BUSY_SCENE_STATUSES = new Set([
+  "generating",
+  "waiting_flow",
+  "generated",
+  "renaming",
+  "downloading",
+  "cleaning_up",
+]);
+
+type QueueJobRef = { id?: string; status?: string };
+
+export function filmQueueJobLive(jobId: string | undefined, jobs: QueueJobRef[]): boolean {
+  const id = String(jobId || "").trim();
+  if (!id) return false;
+  const j = jobs.find((x) => x.id === id);
+  return Boolean(j && (j.status === "queued" || j.status === "running"));
+}
+
+/** Lock edit/delete/move while a real job runs, or while this Studio session is driving the queue. */
+export function filmSceneBusyForUi(
+  scene: { status?: string; jobId?: string },
+  jobs: QueueJobRef[],
+  runActive: boolean,
+): boolean {
+  const st = String(scene?.status || "");
+  if (!FILM_BUSY_SCENE_STATUSES.has(st)) return false;
+  if (runActive) return true;
+  return filmQueueJobLive(scene.jobId, jobs);
+}
+
+/**
+ * After a server restart, drafts can sit on "generating" with no queue job. Mark failed so the user can delete or retry.
+ * Returns true when the scene was updated.
+ */
+export function reconcileStaleFilmScene(
+  scene: {
+    status?: string;
+    jobId?: string;
+    flowStage?: string;
+    attemptId?: string;
+    error?: string;
+  },
+  jobs: QueueJobRef[],
+  runActive: boolean,
+): boolean {
+  if (runActive) return false;
+  const st = String(scene?.status || "");
+  if (!FILM_BUSY_SCENE_STATUSES.has(st)) return false;
+  if (filmQueueJobLive(scene.jobId, jobs)) return false;
+  scene.status = "failed";
+  scene.jobId = "";
+  const stage = String(scene.flowStage || "");
+  if (stage && stage !== "GENERATING" && scene.attemptId) {
+    scene.error =
+      "The job is gone from this Studio session, but its clip may still be in Flow. Retry this scene to finish rename/download, or delete and generate again.";
+  } else {
+    scene.flowStage = "";
+    scene.error =
+      "Generation stopped (Studio or server restarted). Delete this scene or run Generate film again.";
+  }
+  return true;
+}
+
 export function sceneAction(
   scene: { selected: boolean; status: string; prompt: string; jobId: string; flowTitle?: string; flow_title?: string },
   budget: { spent: number; next: number; budget: number },

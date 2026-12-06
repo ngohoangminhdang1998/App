@@ -87,9 +87,9 @@ Tùy chọn: `FLOW_MCP_YOUTUBE_MADE_FOR_KIDS=yes|no`
 ## Facebook (Page Reels / video)
 
 1. Tạo app trên Meta → **App ID**, **App secret**, **Page ID** fanpage
-2. [Graph API Explorer](https://developers.facebook.com/tools/explorer/) → user token → `GET me/accounts?fields=id,name,access_token` → copy **Page `access_token`**
-3. Studio **Settings → Publish API** → dán **Page access token** → **Save settings** (không dùng OAuth Connect)
-4. Upload qua Graph API resumable lên Page đã chọn
+2. **Khuyến nghị:** Studio **Settings → Publish API** → **Connect Facebook** (OAuth). TedVerse lưu **user token dài hạn** + Page token; mỗi lần **Publish / Retry** tự lấy Page token mới — không cần dán lại.
+3. Hoặc [Graph API Explorer](https://developers.facebook.com/tools/explorer/) → user token → `GET me/accounts?fields=id,name,access_token` → dán **user token** hoặc **Page token** → **Save** (user token được chuẩn hóa thành refresh + Page token).
+4. Upload qua Graph API resumable lên Page đã chọn. Chỉ dán Page token tay **không** kèm user token: hết hạn phải dán lại hoặc Connect.
 
 Reels trên Page phụ thuộc chính sách Meta; clip dọc ngắn thường hiển thị dạng Reel.
 

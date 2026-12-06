@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, renameSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, extname, join } from "node:path";
@@ -157,6 +157,48 @@ export function openPath(file: string): void {
       /* best-effort */
     }
   }
+}
+
+let stayAwakeProc: ChildProcess | null = null;
+let stayAwakeRefs = 0;
+
+/** Keep the Mac awake while Auto Film / the queue runs (display may still dim; system won't sleep). */
+export function stayAwakeBegin(): boolean {
+  if (!IS_MAC) return false;
+  stayAwakeRefs++;
+  if (stayAwakeProc) return true;
+  try {
+    stayAwakeProc = spawn("caffeinate", ["-dims"], { stdio: "ignore" });
+    stayAwakeProc.on("exit", () => {
+      stayAwakeProc = null;
+      if (stayAwakeRefs > 0) stayAwakeRefs = 0;
+    });
+    return true;
+  } catch {
+    stayAwakeRefs = Math.max(0, stayAwakeRefs - 1);
+    return false;
+  }
+}
+
+export function stayAwakeEnd(): boolean {
+  if (stayAwakeRefs <= 0) {
+    stayAwakeRefs = 0;
+    return false;
+  }
+  stayAwakeRefs--;
+  if (stayAwakeRefs === 0 && stayAwakeProc) {
+    try {
+      stayAwakeProc.kill("SIGTERM");
+    } catch {
+      /* already exited */
+    }
+    stayAwakeProc = null;
+  }
+  return stayAwakeRefs > 0;
+}
+
+export function stayAwakeActive(): boolean {
+  return stayAwakeRefs > 0;
 }
 
 // Opens a page in the default browser.

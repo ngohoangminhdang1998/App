@@ -3,7 +3,7 @@
  * Imported only from provider dispatch when Flow is active.
  */
 import { extractFirstFrame, extractFrameAt, extractLastFrame } from "./chain.js";
-import { runAgentBatch, runContinue, runEdit, runGeneration } from "./flow.js";
+import { resumeFilmScene, runAgentBatch, runContinue, runEdit, runGeneration } from "./flow.js";
 import { isLocalClip } from "./media-ref.js";
 import type { Job, JobQueue } from "./queue.js";
 
@@ -16,6 +16,7 @@ export async function runFlowQueueJob(
   deps: { releaseEphemeralFile: ReleaseFile; fetchFlowVideoStaging: FetchStaging },
 ): Promise<string[]> {
   const { chain_from, reference_from } = job.params;
+  if (job.params.resume_film) return resumeFilmScene(job);
   if (reference_from) {
     const prev = queue.get(reference_from);
     const still = prev?.files.find((f) => /\.(jpe?g|png|webp)$/i.test(f));

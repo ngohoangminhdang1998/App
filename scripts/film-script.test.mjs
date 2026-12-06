@@ -32,6 +32,9 @@ import {
   validateScenePolicy,
   validateFilmScript,
   policyStatusLabel,
+  filmSceneBusyForUi,
+  reconcileStaleFilmScene,
+  filmQueueJobLive,
 } from "../dist/film-script.js";
 
 const scriptOf = (n, line) => Array.from({ length: n }, (_, i) => {
@@ -107,6 +110,9 @@ assert.deepEqual(sceneCharacters({ applyMain: false, main: "Teddy", support: "" 
 
 const budget = { spent: 24, next: 12, budget: 30 };
 assert.equal(overBudget(24, 12, 30), true);
+assert.equal(overBudget(400, 12, 0), false);
+assert.equal(overBudget(400, 12, -1), false);
+assert.equal(sceneAction({ selected: true, status: "pending", prompt: "x", jobId: "" }, { spent: 400, next: 12, budget: 0 }), "submit");
 assert.equal(sceneAction({ selected: true, status: "pending", prompt: "x", jobId: "" }, budget), "over-budget");
 assert.equal(sceneAction({ selected: true, status: "completed", prompt: "x", jobId: "j" }, { spent: 0, next: 12, budget: 12 }), "skip");
 assert.equal(sceneAction({ selected: true, status: "generating", prompt: "x", jobId: "j1" }, { spent: 0, next: 12, budget: 100 }), "poll");
@@ -325,5 +331,21 @@ assert.equal(batch.pass, 1);
 assert.equal(batch.block, 1);
 
 assert.equal(policyStatusLabel("block"), "POLICY BLOCK");
+
+const liveJob = [{ id: "job-1", status: "running" }];
+assert.equal(filmQueueJobLive("job-1", liveJob), true);
+assert.equal(filmQueueJobLive("job-1", [{ id: "job-1", status: "done" }]), false);
+
+const stuck = { status: "generating", jobId: "gone" };
+assert.equal(filmSceneBusyForUi(stuck, [], false), false);
+assert.equal(filmSceneBusyForUi(stuck, liveJob.map((j) => ({ ...j, id: "gone" })), false), false);
+assert.equal(filmSceneBusyForUi(stuck, [{ id: "gone", status: "running" }], false), true);
+assert.equal(filmSceneBusyForUi(stuck, [], true), true);
+
+const scene = { status: "generating", jobId: "x", flowStage: "", attemptId: "" };
+assert.equal(reconcileStaleFilmScene(scene, [], false), true);
+assert.equal(scene.status, "failed");
+assert.equal(scene.jobId, "");
+assert.match(scene.error, /restarted/i);
 
 console.log("film-script tests passed");

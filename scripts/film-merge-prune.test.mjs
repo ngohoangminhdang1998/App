@@ -3,7 +3,8 @@ import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { pruneProjectVideosExceptFinal } from "../dist/film-merge-local.js";
+import { flowTitlesForClip, pruneProjectVideosExceptFinal } from "../dist/film-merge-local.js";
+import { filmAssetTitleMatches } from "../dist/film-numbers.js";
 
 const dir = mkdtempSync(join(tmpdir(), "flow-prune-"));
 mkdirSync(dir, { recursive: true });
@@ -21,5 +22,18 @@ assert.equal(removed.length, 4);
 assert.ok(existsSync(finalPath));
 assert.ok(existsSync(join(dir, "scene-01.jpeg")));
 assert.ok(!existsSync(join(dir, "scene-01.mp4")));
+
+const names = flowTitlesForClip("0054", { stem: "scene-01", flow_title: "0054-1" });
+assert.ok(names.includes("0054-1"));
+assert.ok(names.includes("scene-01"));
+assert.ok(names.includes("0054-scene-01"));
+
+const batchNames = flowTitlesForClip("0054", { stem: "0054-2", flow_title: "0054-2" });
+assert.ok(batchNames.includes("0054-2"));
+assert.equal(batchNames[0], "0054-2");
+
+assert.ok(filmAssetTitleMatches("0054-1", "0054-1"));
+assert.ok(!filmAssetTitleMatches("0054-13", "0054-1"));
+assert.ok(!filmAssetTitleMatches("0054-10", "0054-1"));
 
 console.log("film-merge-prune.test.mjs OK");

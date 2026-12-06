@@ -121,7 +121,7 @@ export function studioPublishApiSettings() {
 
 export function publicPublishApiSettings() {
   const s = loadRaw();
-  const map = (p: PlatformApiFields, useAppId = false) => ({
+  const map = (p: PlatformApiFields, useAppId = false, platform?: PublishPlatform) => ({
     clientId: p.clientId || (useAppId ? p.appId : "") || (p.clientKey ?? ""),
     clientSecret: maskSecret(p.clientSecret || p.appSecret),
     pageId: p.pageId ?? "",
@@ -129,6 +129,12 @@ export function publicPublishApiSettings() {
     channelTitle: p.channelTitle ?? "",
     pageName: p.pageName ?? "",
     connected: Boolean(p.refreshToken || p.accessToken),
+    canAutoRefresh:
+      platform === "facebook"
+        ? Boolean(p.refreshToken)
+        : platform === "youtube"
+          ? Boolean(p.refreshToken)
+          : Boolean(p.refreshToken),
     openId: p.openId ? `${p.openId.slice(0, 4)}…` : "",
   });
   return {
@@ -139,9 +145,9 @@ export function publicPublishApiSettings() {
       facebook: publishOAuthRedirect("facebook"),
       tiktok: publishOAuthRedirect("tiktok"),
     },
-    youtube: map(s.youtube),
-    facebook: map(s.facebook, true),
-    tiktok: { ...map(s.tiktok), clientId: s.tiktok.clientKey ?? s.tiktok.clientId ?? "" },
+    youtube: map(s.youtube, false, "youtube"),
+    facebook: map(s.facebook, true, "facebook"),
+    tiktok: { ...map(s.tiktok, false, "tiktok"), clientId: s.tiktok.clientKey ?? s.tiktok.clientId ?? "" },
   };
 }
 

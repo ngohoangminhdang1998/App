@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { CACHE_DIR as CAPTIONS_DIR } from "./captions.js";
 import { HOME_DIR } from "./chrome.js";
-import { LocalCore, OUTPUT_ROOT, shapes, type Core } from "./core.js";
+import { LocalCore, shapes, type Core } from "./core.js";
+import { defaultOutputRoot, effectiveOutputRoot } from "./film-output.js";
 
 export const PORT = Number(process.env.FLOW_MCP_PORT ?? 8787);
 export const TOKEN_FILE = join(HOME_DIR, "token");
@@ -59,7 +60,9 @@ function readBody(req: IncomingMessage, limit: number): Promise<Buffer> {
 const inside = (file: string, dir: string) => resolve(file).startsWith(resolve(dir) + sep);
 
 function sendMedia(req: IncomingMessage, res: ServerResponse, file: string) {
-  if (!(inside(file, OUTPUT_ROOT) || inside(file, UPLOAD_DIR) || inside(file, CAPTIONS_DIR)) || !existsSync(file)) return json(res, 404, { error: "Not found." });
+  const filmsRoots = [effectiveOutputRoot(), defaultOutputRoot()];
+  const allowedFilms = filmsRoots.some((root) => inside(file, root));
+  if (!(allowedFilms || inside(file, UPLOAD_DIR) || inside(file, CAPTIONS_DIR)) || !existsSync(file)) return json(res, 404, { error: "Not found." });
   const { size } = statSync(file);
   const type = MIME[extname(file).toLowerCase()] ?? "application/octet-stream";
   const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);

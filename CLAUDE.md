@@ -719,6 +719,47 @@ The preview tool could not read the project while it lived in ~/Desktop; check t
   reference (a ball in a hat on a map) asked for balls alone on pure green, faceless and bare-headed; 10 of 13 came
   back on the reference's map, 6 wore its hat, some had faces, and "the hat on its own" was a ball wearing it. The agent
   copies a reference's background and props whatever the words say. Green-screen cut-outs go WITHOUT a reference.
+- @MENTION CHIPS IN THE COMPOSER (mapped + built 2026-12-06). Typing "@" in `.ProseMirror` opens the same
+ `flow-add-menu-popover-content` as the + button; keys typed next go into its `Search assets` box, not the editor.
+ It REOPENS ON THE LAST TAB USED, and an empty tab (Avatars on an account with none) shows an intro with NO
+ `Asset list` - so wait for the popover, click the `Characters` tab, then fill the search and wait for the list.
+ Characters-tab options are named "<NAME>" (All tab: "<NAME> Character"). Clicking one attaches at once: popover
+ closes, the "@" becomes `span.mention-chip[data-reference-type=entity]` plus a space Flow adds itself. Flow dedupes:
+ a character already attached through + and then mentioned is still one ingredient; a repeated @DEN chip reuses it.
+ typePrompt now does this for any prompt with @NAME (every mention, left to right, text pasted between chips;
+ @CHARACTER placeholders and emails stay plain), and refuses to continue if a mention is unknown or any "@NAME" is
+ left as text. Names with spaces ("@Teddy Ngo") are matched against the project's Characters/Avatars names (read
+ once from the + picker, cached 10 min) plus characters.json, longest first. Verified live without generating:
+ 3 chips in 12 s; scripts/try-mentions.mjs '<prompt>' types one and clears it. A multi-word name not yet seen live.
+- FILM SERIES EPISODES (built 2026-12-06). Root cause of "Generate film renamed/reused old videos": the Studio called
+ flow_recover_film_scenes before every run/merge, which matched grid titles loosely (0001-1, stems, legacy names) and
+ even renamed tiles (repairMissingFilmTitles, now deleted), then sceneAction skipped any scene marked "on Flow". Film
+ numbers repeat across series, so other episodes' clips were adopted. Now, for a draft with a series (not Muse):
+ nothing is ever looked up in Flow; a scene is skipped ONLY when its local file verifies (film_episode_verify: exists,
+ size > 0, ffprobe duration). Each run makes a NEW clip: snapshot -> submit -> the tile not in the snapshot -> renamed
+ at once to `{episode:4}-{scene}` (e.g. 0001-1) -> afterwards only the top-most tile with that exact title among the newest 6
+ (FILM_TOP_WINDOW; resume looks at 40 and refuses a title two tiles share) is downloaded, verified, then moved to
+ Flow's Trash. Trash failure = cleanup_pending, file kept; the Studio retries only the trash step next pass.
+ Job.stage records GENERATING/GENERATED/RENAMED/DOWNLOADING/DOWNLOADED/DELETED_FROM_FLOW; a failure after GENERATED
+ resumes on the same clip (queue retries once, then Retry / film_episode_resume), never a new generation.
+ generate() with film_episode returns already_done for verified scenes and the existing job for a scene already queued
+ (double click). Files: ~/flow-mcp-out/FilmSeries/<NNN>_<Slug>/Episode_<NNN>/{Scenes,Output,Cover}; numbering in
+ ~/.flow-mcp/film-episodes.json (episode MAX+1 per series, first 001) and film-series.json (series MAX+1). Merge
+ (film_episode_merge) is local-only, scene order, refuses gaps/duplicates, stream copy when compatible else re-encode,
+ written to .part then renamed. Cover (film_episode_cover, src/film-cover.ts): headless system Chrome, Be Vietnam Pro
+ (assets/fonts, OFL), series logo drawn as stored (none if the series has none), two editable text blocks, 1920x1080.
+ Video tiles have NO stable id in the DOM (mapped 2026-12-06: only aria-label + signed asb/ src), hence title + grid
+ position tracking. Verified: scripts/film-episode.test.mjs (npm test), scripts/panel-episode-check.mjs (real Studio
+ page, queue stubbed: double click, download retry, cleanup retry, reload mid-run, cover-only regenerate), and
+ scripts/try-film-tile-ops.mjs LIVE on a throwaway image (rename, window refusal, trash only that tile; 0 credits).
+ DOWNLOAD LOOP (2026-12-06): scene 1 kept downloading because flowStage stayed DOWNLOADING/DOWNLOADED while the
+ file was already verified, so Studio called resume-download again; queue retries did the same. Now: verified local
+ clip → never download again (cleanup/trash only); finishFilmClip skips download when the file plays; Studio refreshes
+ job status each scene and does not resume-download after ready_to_merge / DELETED_FROM_FLOW.
+ LIVE paid video (2026-12-06, user's OK, 4 credits): scripts/try-film-video-episode.mjs scene 99 episode 001,
+ Omni 1.1 Flash 360p 4s, 65 s end to end — GENERATING → GENERATED → RENAMED → DOWNLOADING → DELETED_FROM_FLOW,
+ 0099-0001.mp4 verified 4.0 s, only that tile trashed. Studio was stopped for the run (second Chrome driver).
+ Images: Flow currently refuses aspect "1:1" for images ('Flow has no "1:1" option'); default aspect works.
 - AGENT BATCH MATCHING + COLLECTION CHECK (2026-11-07): (1) 8 scenes sharing one long style paragraph matched 1 of 7
   pictures: the shared words drowned each scene's own. matchScenes now drops words that 60%+ of the scenes share and
   matches on the rest at a 0.3 threshold (unit-checked: 4/4 right). (2) After the drag, the collection page did not

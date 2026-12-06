@@ -37,6 +37,10 @@ export class RemoteCore implements Core {
   trash = (a: unknown) => call("trash", a);
   discard = (a: unknown) => call("discard", a);
   set_key = (a: unknown) => call("set_key", a);
+  film_output_status = () => call("film_output_status", {});
+  film_output_save = (a: unknown) => call("film_output_save", a);
+  film_output_pick = () => call("film_output_pick", {});
+  film_safety_preflight = (a: unknown) => call("film_safety_preflight", a);
   continue_shot = (a: unknown) => call("continue_shot", a);
   agent = (a: unknown) => call("agent", a);
   outputs = () => call("outputs", {});
@@ -53,6 +57,14 @@ export class RemoteCore implements Core {
   flow_merge = (a: unknown) => call("flow_merge", a);
   flow_composition = (a: unknown) => call("flow_composition", a);
   flow_recover_film_scenes = (a: unknown) => call("flow_recover_film_scenes", a);
+  film_series_next_no = () => call("film_series_next_no", {});
+  film_episode_allocate = (a: unknown) => call("film_episode_allocate", a);
+  film_episode_list = (a: unknown) => call("film_episode_list", a);
+  film_episode_release = (a: unknown) => call("film_episode_release", a);
+  film_episode_verify = (a: unknown) => call("film_episode_verify", a);
+  film_episode_resume = (a: unknown) => call("film_episode_resume", a);
+  film_episode_merge = (a: unknown) => call("film_episode_merge", a);
+  film_episode_cover = (a: unknown) => call("film_episode_cover", a);
   flow_projects = (a: unknown) => call("flow_projects", a ?? {});
   provider_info = () => call("provider_info", {});
   provider_select = (a: unknown) => call("provider_select", a);
@@ -64,6 +76,9 @@ export class RemoteCore implements Core {
   film_peek_no = () => call("film_peek_no", {});
   film_ensure_next = (a: unknown) => call("film_ensure_next", a);
   film_history = (a?: unknown) => call("film_history", a ?? {});
+  film_series_list = () => call("film_series_list", {});
+  film_series_save = (a: unknown) => call("film_series_save", a);
+  film_series_delete = (a: unknown) => call("film_series_delete", a);
   film_history_delete = (a?: unknown) => call("film_history_delete", a ?? {});
   film_template_export = (a?: unknown) => call("film_template_export", a ?? {});
   film_template_import = (a: unknown) => call("film_template_import", a);

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_DIR } from "./chrome.js";
+import { optionIsExactMedia } from "./media-ref.js";
 
 const FILE = join(HOME_DIR, "film-numbers.json");
 
@@ -51,6 +52,33 @@ export function isFilmNo(project: string): boolean {
 export function filmClipFlowTitle(filmNo: string, sceneNumber: number): string {
   const no = String(filmNo).trim();
   return `${no}-${sceneNumber}`;
+}
+
+/** Flow tile / download lookup — `0054-1` must not match `0054-13`. */
+export function filmAssetTitleMatches(assetName: string, wanted: string): boolean {
+  const w = wanted.trim();
+  const a = assetName.trim();
+  if (!w || !a) return false;
+  if (optionIsExactMedia(a, w) || a.toLowerCase() === w.toLowerCase()) return true;
+  if (/^\d{4}-\d+$/.test(w)) return false;
+  return a.toLowerCase().startsWith(w.toLowerCase());
+}
+
+/** Local download stem: 0001-3 for film batch, else scene-01. */
+export function filmClipFileStem(project: string, sceneNumber: number): string {
+  return isFilmNo(project) ? filmClipFlowTitle(project, sceneNumber) : `scene-${String(sceneNumber).padStart(2, "0")}`;
+}
+
+export function sceneNumberFromFileStem(stem: string): number | undefined {
+  const s = String(stem || "")
+    .replace(/\.mp4$/i, "")
+    .replace(/-v\d+$/i, "");
+  const batch = s.match(/^(\d{4})-(\d+)$/);
+  if (batch) return Number(batch[2]);
+  const scene = s.match(/^scene-(\d+)$/i);
+  if (scene) return Number(scene[1]);
+  const n = s.match(/(\d+)/);
+  return n ? Number(n[1]) : undefined;
 }
 
 /** Flow scene title after merge — e.g. 0001-Final; non-film projects keep "Final". */

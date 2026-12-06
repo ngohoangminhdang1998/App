@@ -11,7 +11,7 @@ import {
   getCompositionByFlowId,
   saveComposition,
 } from "./flow-composition.js";
-import { filmFinalSceneName } from "./film-numbers.js";
+import { filmAssetTitleMatches, filmFinalSceneName } from "./film-numbers.js";
 import { normalizeLookEntry } from "./film-script.js";
 import {
   insertSceneBuilderClip,
@@ -28,13 +28,16 @@ import {
   timelineMergeSatisfied,
 } from "./scene-builder.js";
 import type { Job } from "./queue.js";
-import { finalizeFlowDownload, sniffMediaFile } from "./media-download.js";
+import { finalizeFlowDownload, sniffMediaFile, validatePlayableVideo } from "./media-download.js";
 import { extractZip } from "./platform.js";
+import { flowComposerSegments, hasCharacterMentions, type PromptSegment } from "./flow-mentions.js";
 
 export interface FlowState {
   url: string;
   signedIn: boolean;
   inProject: boolean;
+  /** False while the project URL is open but the composer is not on screen yet. */
+  ready?: boolean;
   plan?: string;
   credits_remaining?: number;
   composer?: string;
@@ -112,7 +115,17 @@ const FAILURE_TEXT = /failed|couldn.t|unable/i;
 const pause = (page: Page, ms: number) => page.waitForTimeout(ms);
 
 // `detailed` opens the account panel to read the balance, so it must not run while a generation is driving the page.
-export async function getFlowState(detailed = false): Promise<FlowState> {
+async function flowComposerReady(page: Page, timeoutMs: number): Promise<boolean> {
+  const prompt = page.locator(".ProseMirror").first();
+  const settings = settingsTrigger(page);
+  const [promptOk, settingsOk] = await Promise.all([
+    prompt.isVisible({ timeout: timeoutMs }).catch(() => false),
+    settings.isVisible({ timeout: timeoutMs }).catch(() => false),
+  ]);
+  return promptOk && settingsOk;
+}
+
+export async function getFlowState(detailed = false, opts?: { readyCheck?: boolean }): Promise<FlowState> {
   const page = await getFlowPage();
   const url = page.url();
   // Signed-out visitors are bounced to the marketing page or Google's sign-in.
@@ -138,6 +151,14 @@ export async function getFlowState(detailed = false): Promise<FlowState> {
       state.user_display_name = pickNameFromAccountLines(await readAccountButtonLines(page));
     }
     state.composer = await settingsTrigger(page).innerText().then((t) => t.replace(/\s+/g, " ").trim(), () => undefined);
+  }
+  if (signedIn && inProject && (detailed || opts?.readyCheck)) {
+    const timeout = detailed ? 8000 : 5000;
+    state.ready = await flowComposerReady(page, timeout);
+    if (!state.ready) {
+      state.hint =
+        "Flow is still loading — wait until the prompt box appears in the Flow Chrome window, then press Connect.";
+    }
   }
   return state;
 }
@@ -588,9 +609,11 @@ async function waitForNewMedia(page: Page, before: string[], count: number, time
     failures += errors;
     const reason = await errorReason(page);
     if (POLICY.test(reason)) {
-      throw new Error(`Flow refused this generation on policy grounds: "${reason}" Nothing was charged.${policyHint(reason)}`);
+      throw new Error(
+        `Flow refused this generation on policy grounds: "${reason}" Nothing was charged.${policyHint(reason)}`,
+      );
     }
-    if (retriesLeft > 0) {
+    if (retriesLeft > 0 && !/prominent|public figure|celebrit/i.test(reason)) {
       retriesLeft--;
       if (job) job.progress = "Flow failed, retrying";
       const retried = await retryErrorTile(page, page.locator("flow-grid-tile-container:has(flow-error-tile)").first());
@@ -600,109 +623,6 @@ async function waitForNewMedia(page: Page, before: string[], count: number, time
     throw new Error(`Flow failed this generation ${failures} time(s) ("${reason || "Sorry, this image/video failed to generate"}"). Nothing was charged. Try again later or reword the prompt.`);
   }
   throw new Error(`Timed out after ${Math.round(timeoutMs / 1000)}s waiting for Flow to finish.`);
-}
-
-async function mediaStillRendering(page: Page, ids: string[]): Promise<boolean> {
-  if (!ids.length) return false;
-  return page.evaluate(
-    ({ needle, js }) => {
-      const tiles = [...document.querySelectorAll("flow-grid-tile-container")];
-      const resolve = eval(js) as (t: Element) => string | undefined;
-      for (const id of needle) {
-        const match = id.startsWith("title:") ? id.slice(6) : id;
-        const tile = tiles.find((el) => resolve(el) === id || (el.getAttribute("aria-label") ?? "") === match);
-        if (!tile) continue;
-        if (/\d+%/.test((tile as HTMLElement).innerText)) return true;
-      }
-      return false;
-    },
-    { needle: ids, js: TILE_ID_JS },
-  );
-}
-
-/** Returns as soon as Flow shows progress on new tiles, or when they already finished. */
-async function waitForPipelineHandoff(
-  page: Page,
-  before: string[],
-  count: number,
-  job: Job,
-  timeoutMs: number,
-): Promise<{ done: boolean; ids: string[] }> {
-  const deadline = Date.now() + Math.min(timeoutMs, 180_000);
-  let seen = "";
-  while (Date.now() < deadline) {
-    await pause(page, 1200);
-    const fresh = await freshMedia(page, before, "video");
-    const progress = await page.evaluate(() =>
-      [...document.querySelectorAll("flow-grid-tile-container")]
-        .slice(0, 8)
-        .map((t) => (t as HTMLElement).innerText.match(/\d+%/)?.[0])
-        .filter(Boolean),
-    );
-    if (job) job.progress = progress.join(", ") || undefined;
-    if (fresh.length < count) continue;
-    const picked = fresh.slice(0, count);
-    const rendering = await mediaStillRendering(page, picked);
-    const settled = !picked.some((id) => id.startsWith("title:")) || picked.join("|") === seen;
-    if (!rendering && settled) return { done: true, ids: picked };
-    seen = picked.join("|");
-    if (rendering || fresh.length >= count) return { done: false, ids: picked };
-  }
-  throw new Error(`Timed out after ${Math.round(Math.min(timeoutMs, 180_000) / 1000)}s waiting for Flow to start rendering.`);
-}
-
-function filmClipTitleLocked(name: string, hint?: string): boolean {
-  if (!name?.trim()) return false;
-  const batch = hint?.match(/^(\d{4})-\d/)?.[1];
-  if (batch) return new RegExp(`^${batch}-\\d+(-v\\d+)?$`).test(name.trim());
-  return /^\d{4}-\d+(-v\d+)?$/.test(name.trim());
-}
-
-function tileHandle(asset: FlowAsset): string {
-  return asset.id ?? (asset.name ? `title:${asset.name}` : "");
-}
-
-/** Flow retitles clips while they render; pipeline must find the finished tile on the grid before rename. */
-async function resolvePipelineTileIds(page: Page, job: Job): Promise<string[]> {
-  const variants = job.params.variants ?? 1;
-  const want = flowTileRenameTitle(job.params, job.params.file_stem, 0, variants);
-  const hint = job.params.flow_title;
-  await ensureProjectGrid(page);
-  await dismissOverlays(page);
-  await showAllMedia(page);
-  await scrollToTop(page);
-  await pause(page, 500);
-
-  let grid = await scanGrid(page);
-  const already = grid.filter((a) => a.kind === "video" && a.name === want);
-  if (already.length >= variants) return already.slice(0, variants).map(tileHandle).filter(Boolean);
-
-  const before = job.pipelineBefore ?? [];
-  let fresh = await freshMedia(page, before, "video");
-  const unmounted = fresh.length < variants;
-  if (unmounted) {
-    await scanGrid(page, (seen) => fresh.every((id) => seen.some((a) => a.id === id || (id.startsWith("title:") && a.name === id.slice(6)))));
-    fresh = await freshMedia(page, before, "video");
-    grid = await scanGrid(page);
-  }
-
-  const picks: string[] = [];
-  for (const id of [...fresh].reverse()) {
-    const name = id.startsWith("title:") ? id.slice(6) : grid.find((a) => a.id === id)?.name ?? "";
-    if (name && !filmClipTitleLocked(name, hint)) picks.push(id);
-    if (picks.length >= variants) break;
-  }
-  if (picks.length >= variants) return picks.slice(0, variants);
-
-  for (const id of job.pipelineMedia ?? []) {
-    if (picks.includes(id)) continue;
-    const loc = await tileLocator(page, id, grid);
-    if (loc) picks.push(id);
-    if (picks.length >= variants) break;
-  }
-
-  if (fresh.length >= variants) return fresh.slice(-variants);
-  return picks.length ? picks : fresh;
 }
 
 async function tileLocator(page: Page, id: string, grid?: FlowAsset[]): Promise<Locator | null> {
@@ -715,24 +635,8 @@ async function tileLocator(page: Page, id: string, grid?: FlowAsset[]): Promise<
   return (await hit.count().catch(() => 0)) ? hit : null;
 }
 
-async function waitForPipelineSettled(page: Page, ids: string[], job: Job, timeoutMs: number): Promise<string[]> {
-  const deadline = Date.now() + timeoutMs;
-  let seen = "";
-  while (Date.now() < deadline) {
-    await pause(page, 2000);
-    if (await mediaStillRendering(page, ids)) {
-      job.progress = "Rendering on Flow…";
-      continue;
-    }
-    const settled = !ids.some((id) => id.startsWith("title:")) || ids.join("|") === seen;
-    if (settled) return ids;
-    seen = ids.join("|");
-    job.progress = "Flow is finishing the video";
-  }
-  throw new Error(`Timed out after ${Math.round(timeoutMs / 1000)}s waiting for Flow to finish rendering.`);
-}
-
 async function saveGeneratedTiles(page: Page, job: Job, fresh: string[]): Promise<string[]> {
+  if (job.params.film_episode) return saveFilmEpisodeTiles(page, job, fresh);
   const s = job.params;
   mkdirSync(s.output_dir, { recursive: true });
   const files: string[] = [];
@@ -744,64 +648,246 @@ async function saveGeneratedTiles(page: Page, job: Job, fresh: string[]): Promis
     const newTitle = flowTileRenameTitle(s, label, i, fresh.length);
     const tile = (await tileLocator(page, id, grid)) ?? mediaTile(page, id);
     await tile.scrollIntoViewIfNeeded().catch(() => {});
-    let renamed = await renameTile(page, tile, newTitle).catch(() => false);
-    if (!renamed) {
-      const again = await tileLocator(page, id, await scanGrid(page));
-      if (again) renamed = await renameTile(page, again, newTitle).catch(() => false);
+    const skipFlowRename = Boolean(s.trash_after_download && (s.fast_film || s.flow_title?.trim()));
+    const gridName =
+      id.startsWith("title:") ? id.slice(6) : grid.find((a) => a.id === id || (id && a.id === id))?.name?.trim() ?? "";
+    let renamed = false;
+    if (!skipFlowRename) {
+      renamed = await renameTile(page, tile, newTitle).catch(() => false);
+      if (!renamed) {
+        const again = await tileLocator(page, id, await scanGrid(page));
+        if (again) renamed = await renameTile(page, again, newTitle).catch(() => false);
+      }
+      if (renamed) job.note = [job.note, `renamed in Flow to ${newTitle}`].filter(Boolean).join(" · ");
+      else job.note = [job.note, `rename to ${newTitle} failed — could not find the clip on the grid`].filter(Boolean).join(" · ");
+      await pause(page, 800);
+    } else {
+      job.note = [job.note, `saved as ${label}.mp4 (skipped Flow rename; tile trashed after download)`].filter(Boolean).join(" · ");
     }
-    if (renamed) job.note = [job.note, `renamed in Flow to ${newTitle}`].filter(Boolean).join(" · ");
-    else job.note = [job.note, `rename to ${newTitle} failed — could not find the clip on the grid`].filter(Boolean).join(" · ");
-    await pause(page, 800);
     const stem = join(s.output_dir, label);
     const handle = renamed ? `title:${newTitle}` : id;
     const flowProjectId = projectIdFromUrl(page.url());
-    const title = renamed ? newTitle : id.startsWith("title:") ? id.slice(6) : newTitle;
+    const catalogTitle = s.flow_title?.trim() || label;
+    const title = renamed ? newTitle : gridName || catalogTitle;
     if (s.skip_download) {
       job.flow_assets ??= [];
-      job.flow_assets.push({ id: handle, title, project_id: flowProjectId });
+      job.flow_assets.push({ id: handle, title: renamed ? title : catalogTitle, project_id: flowProjectId });
       job.note = [job.note, `saved in Flow as ${title} (no local download)`].filter(Boolean).join(" · ");
       await pause(page, 600);
       continue;
     }
-    files.push(...(await downloadMedia(page, handle, stem, s.download_quality)));
-    await pause(page, 1500);
+    const saved = await downloadMedia(page, handle, stem, s.download_quality);
+    files.push(...saved);
+    if (s.trash_after_download && title) {
+      try {
+        await trashAsset(title);
+        job.note = [job.note, `trashed in Flow: ${title}`].filter(Boolean).join(" · ");
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        job.note = [job.note, `local save ok; Flow trash failed (${msg})`].filter(Boolean).join(" · ");
+      }
+    }
+    await pause(page, s.fast_film || s.trash_after_download ? 400 : 1500);
   }
   return files;
 }
 
-/** Rename Flow clips that still carry auto titles so merge can find 0002-3, 0002-4, … */
-export async function repairMissingFilmTitles(project: string, clips: { flow_title: string }[]): Promise<string[]> {
-  if (!/^\d{4}$/.test(project.trim())) return [];
-  const page = await getFlowPage();
-  await ensureProjectGrid(page);
-  const fixed: string[] = [];
-  let grid = await scanGrid(page);
-  for (const { flow_title } of clips) {
-    const want = flow_title.trim();
-    if (!want || grid.some((a) => a.name === want)) continue;
-    const unrenamed = grid.filter((a) => a.kind === "video" && !filmClipTitleLocked(a.name, want));
-    if (!unrenamed.length) continue;
-    const victim = unrenamed[unrenamed.length - 1];
-    const loc = await tileLocator(page, tileHandle(victim), grid);
-    if (!loc) continue;
-    if (await renameTile(page, loc, want).catch(() => false)) {
-      fixed.push(want);
-      grid = await scanGrid(page);
-    }
-  }
-  return fixed;
+// ---- Film Series scenes: one clip per submission, tracked from the moment it appears ----------------------------
+// A video tile at rest carries no media id in the DOM (checked 2026-12-06: only its title and a signed asb/ URL that
+// Flow re-signs), so identity comes from browser state instead: the clip is the tile that was NOT in the snapshot taken
+// just before Start generation, and Flow lists newest first. It is renamed at once to <scene>-<episode>; afterwards
+// every step acts only on the top-most tile with that exact title, and only if it sits among the newest few tiles.
+// No library search, nothing older is ever renamed, downloaded or trashed.
+
+const FILM_TOP_WINDOW = 6;
+
+async function gridIndexOf(tile: Locator): Promise<number> {
+  return tile
+    .evaluate((el) => [...document.querySelectorAll("flow-grid-tile-container")].indexOf(el as Element))
+    .catch(() => -1);
 }
 
-export async function finalizePipelineGeneration(job: Job): Promise<string[]> {
-  if (!job.pipelineMedia?.length) throw new Error("Nothing left to finish on Flow for this job.");
+function topTileByTitle(page: Page, title: string, window: number): TileResolver {
+  return async () => {
+    await scrollToTop(page);
+    const tile = page.locator(`flow-grid-tile-container[aria-label="${title.replace(/"/g, '\\"')}"]:has([src])`).first();
+    if (!(await tile.count().catch(() => 0))) throw new Error(`"${title}" is not in the grid.`);
+    const at = await gridIndexOf(tile);
+    if (at < 0 || at >= window) {
+      throw new Error(`"${title}" is not among the newest ${window} tiles, so it may be an older clip with the same name. It was not touched.`);
+    }
+    return tile;
+  };
+}
+
+async function topTitles(page: Page, window: number): Promise<string[]> {
+  return page.evaluate(
+    (n) => [...document.querySelectorAll("flow-grid-tile-container")].slice(0, n).map((t) => t.getAttribute("aria-label") ?? ""),
+    window,
+  );
+}
+
+async function renameFreshTile(page: Page, id: string, title: string, window: number): Promise<void> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await scrollToTop(page);
+    if ((await topTitles(page, window)).includes(title)) return;
+    const tile = mediaTile(page, id);
+    if (!(await tile.count().catch(() => 0))) throw new Error(`The new clip is no longer in the grid to rename (${id.startsWith("title:") ? id.slice(6) : id}).`);
+    const at = await gridIndexOf(tile);
+    if (at < 0 || at >= window) throw new Error(`The tile found for the new clip is not among the newest ${window}; it was not renamed.`);
+    await renameTile(page, tile, title).catch(() => false);
+    await scrollToTop(page);
+    if ((await topTitles(page, window)).includes(title)) return;
+  }
+  throw new Error(`Flow did not rename the new clip to "${title}".`);
+}
+
+/** Moves exactly one tile to Flow's Trash: the newest one with this title, near the top. */
+async function trashTopTile(page: Page, title: string, window: number): Promise<void> {
+  const tile = await topTileByTitle(page, title, window)();
+  await hoverTile(page, tile, 300);
+  await tile.getByRole("button", { name: "More options" }).click({ timeout: 5000 });
+  const item = page.getByRole("menuitem", { name: "Move to trash", exact: true });
+  if (!(await item.isVisible({ timeout: 5000 }).catch(() => false))) {
+    await page.keyboard.press("Escape").catch(() => {});
+    throw new Error(`Flow's menu for "${title}" has no Move to trash.`);
+  }
+  const before = await topTitles(page, window);
+  await item.click();
+  await pause(page, 1500);
+  const after = await topTitles(page, window);
+  if (after.filter((t) => t === title).length >= before.filter((t) => t === title).length) {
+    throw new Error(`"${title}" is still in the project; Flow did not move it to Trash.`);
+  }
+}
+
+/** For scripts/try-film-tile-ops.mjs, which checks these steps live on a throwaway image. */
+export const filmTileOps = { ensureProjectGrid, topTileByTitle, topTitles, renameFreshTile, trashTopTile, FILM_TOP_WINDOW };
+
+function noteStep(job: Job, text: string): void {
+  job.note = [job.note, text].filter(Boolean).join(" · ");
+}
+
+function localFilmClipAt(stemPath: string): string | undefined {
+  for (const ext of [".mp4", ".webm"]) {
+    const f = `${stemPath}${ext}`;
+    if (!existsSync(f) || statSync(f).size <= 0) continue;
+    try {
+      validatePlayableVideo(f);
+      return f;
+    } catch {
+      /* let Flow supply a fresh file */
+    }
+  }
+  return undefined;
+}
+
+async function finishFilmClip(page: Page, job: Job, titles: string[], window: number, from: "download" | "cleanup"): Promise<string[]> {
+  const s = job.params;
+  const files: string[] = [];
+  if (from === "download") {
+    for (const [i, title] of titles.entries()) {
+      const stem = join(s.output_dir, i ? `${s.file_stem}-v${i + 1}` : s.file_stem);
+      const existing = localFilmClipAt(stem);
+      let saved: string[];
+      if (existing) {
+        saved = [existing];
+        noteStep(job, `already on disk: ${basename(existing)} (skipped download)`);
+      } else {
+        job.stage = "DOWNLOADING";
+        job.progress = `Downloading ${title}`;
+        saved = await downloadTile(page, topTileByTitle(page, title, window), stem, s.download_quality ?? "original", { overwrite: true });
+        for (const f of saved) {
+          if (statSync(f).size <= 0) throw new Error(`${basename(f)} downloaded empty.`);
+          validatePlayableVideo(f);
+        }
+      }
+      files.push(...saved);
+    }
+    job.stage = "DOWNLOADED";
+    const savedNote = files.some((f) => job.note?.includes(basename(f))) ? "" : `saved ${files.map((f) => basename(f)).join(", ")}`;
+    if (savedNote) noteStep(job, savedNote);
+  } else {
+    for (const ext of [".mp4", ".webm"]) {
+      const f = join(s.output_dir, `${s.file_stem}${ext}`);
+      if (existsSync(f)) {
+        validatePlayableVideo(f);
+        files.push(f);
+        break;
+      }
+    }
+    if (!files.length) throw new Error(`Cleanup asked for ${s.file_stem}, but its verified file is not on disk; Flow's clip was kept.`);
+  }
+  job.progress = "Cleaning up Flow";
+  let failed = "";
+  for (const title of titles) {
+    try {
+      await trashTopTile(page, title, window);
+    } catch (err) {
+      failed = err instanceof Error ? err.message : String(err);
+    }
+  }
+  if (failed) {
+    job.cleanup_pending = true;
+    noteStep(job, `cleanup pending: ${failed}`);
+  } else {
+    job.cleanup_pending = false;
+    job.stage = "DELETED_FROM_FLOW";
+    noteStep(job, `moved ${titles.join(", ")} to Flow's Trash`);
+  }
+  job.progress = undefined;
+  return files;
+}
+
+async function saveFilmEpisodeTiles(page: Page, job: Job, fresh: string[]): Promise<string[]> {
+  const s = job.params;
+  const base = s.flow_title?.trim();
+  if (!base) throw new Error("A film scene needs its Flow title (<scene>-<episode>).");
+  mkdirSync(s.output_dir, { recursive: true });
+  const projectId = projectIdFromUrl(page.url());
+  const window = Math.max(FILM_TOP_WINDOW, fresh.length + 3);
+  job.stage = "GENERATED";
+  job.flow_assets = fresh.map((id) => ({ id, title: id.startsWith("title:") ? id.slice(6) : "", project_id: projectId }));
+  const titles = fresh.map((_, i) => (fresh.length > 1 && i ? `${base}-v${i + 1}` : base));
+  await ensureProjectGrid(page);
+  for (const [i, id] of fresh.entries()) {
+    job.progress = `Renaming to ${titles[i]}`;
+    await renameFreshTile(page, id, titles[i], window);
+    job.flow_assets[i] = { id: `title:${titles[i]}`, title: titles[i], project_id: projectId };
+  }
+  job.stage = "RENAMED";
+  noteStep(job, `renamed in Flow to ${titles.join(", ")}`);
+  return finishFilmClip(page, job, titles, window, "download");
+}
+
+/** Finishes a film scene whose clip already exists in Flow: rename it, download it, or clean it up. Never generates. */
+export async function resumeFilmScene(job: Job): Promise<string[]> {
+  let r = job.params.resume_film;
+  if (!r) throw new Error("Nothing to resume for this scene.");
+  if (r.stage === "download" && localFilmClipAt(join(job.params.output_dir, job.params.file_stem))) {
+    r = { ...r, stage: "cleanup" };
+    job.params.resume_film = r;
+  }
+  const state = await getFlowState();
+  if (!state.signedIn || !state.inProject) throw new Error(state.hint);
   const page = await getFlowPage();
   await ensureProjectGrid(page);
   await scrollToTop(page);
-  await waitForPipelineSettled(page, job.pipelineMedia, job, VIDEO_TIMEOUT_MS);
-  const resolved = await resolvePipelineTileIds(page, job);
-  job.progress = undefined;
-  job.flow_assets = [];
-  return saveGeneratedTiles(page, job, resolved.length ? resolved : job.pipelineMedia);
+  const title = r.flow_title;
+  job.flow_assets = [{ id: `title:${title}`, title, project_id: projectIdFromUrl(page.url()) }];
+  // The clip may have moved down while other scenes were made, so a resume looks further, but refuses a name that two
+  // tiles share: it cannot tell which one is this scene's.
+  const window = 40;
+  if (r.stage === "rename") {
+    const source = r.source_title?.trim();
+    if (!source) throw new Error("The new clip's original Flow title was not recorded, so it cannot be found again safely. Generate the scene again.");
+    if ((await countTitled(page, source)) > 1) throw new Error(`Two or more tiles are called "${source}"; the new clip cannot be told apart. Generate the scene again.`);
+    await renameFreshTile(page, `title:${source}`, title, window);
+    job.stage = "RENAMED";
+    noteStep(job, `renamed in Flow to ${title}`);
+  }
+  if ((await countTitled(page, title)) > 1) throw new Error(`Two or more tiles are called "${title}"; nothing was downloaded or trashed. Delete the extra one in Flow, then Retry.`);
+  return finishFilmClip(page, job, [title], window, r.stage === "cleanup" ? "cleanup" : "download");
 }
 
 async function openSettings(page: Page): Promise<void> {
@@ -882,6 +968,37 @@ async function closeSettings(page: Page): Promise<void> {
   if (await popover.count()) await page.getByRole("button", { name: "Settings trigger" }).click({ timeout: 5000 }).catch(() => undefined);
 }
 
+const CREDITS_LINK = /^\d[\d,]*\s+credits?$/i;
+
+/** Flow's live quote lives in the settings popover. Escape from the model menu often closes it first. */
+async function readQuotedCredits(page: Page): Promise<number> {
+  let last = "";
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await dismissOverlays(page);
+    await openSettings(page).catch(() => undefined);
+    const pane = page.locator(".cdk-overlay-pane:has(.credit-cost-label)").first();
+    await pane.waitFor({ state: "visible", timeout: 5000 }).catch(() => undefined);
+    const link = pane.getByRole("link", { name: CREDITS_LINK }).first();
+    if (await link.isVisible().catch(() => false)) {
+      last = (await link.innerText({ timeout: 8000 })).trim();
+    } else {
+      const label = pane.locator(".credit-cost-label").first();
+      if (await label.isVisible().catch(() => false)) {
+        const nested = label.getByRole("link", { name: CREDITS_LINK }).first();
+        const src = (await nested.isVisible().catch(() => false)) ? nested : label;
+        last = (await src.innerText({ timeout: 5000 })).trim();
+      }
+    }
+    const cost = Number(last.replace(/,/g, "").match(/\d+/)?.[0] ?? NaN);
+    if (!Number.isNaN(cost)) return cost;
+    await pause(page, 600);
+  }
+  if (last) throw new Error(`Could not read the credit cost from Flow ("${last}").`);
+  throw new Error(
+    'Could not read Flow\'s credit quote — no "<N> credits" link in the settings popover (it may have closed after changing the model). Retry the scene; if it keeps failing, open Flow and check the quote by hand.',
+  );
+}
+
 async function applySettings(page: Page, job: Job): Promise<number> {
   const s = job.params;
   const framesMode = Boolean(s.first_frame || s.last_frame);
@@ -894,12 +1011,8 @@ async function applySettings(page: Page, job: Job): Promise<number> {
   if (s.type === "video" && s.resolution) await pickRadio(page, new RegExp(`^${s.resolution}`));
   if (s.type === "video" && s.duration) await pickRadio(page, `${s.duration}s`);
   await pickRadio(page, `x${s.variants ?? 1}`);
-  await pause(page, 600);
-  // The quote is "<N> credits". Low balances add an "Add AI credits" banner link that the old /credits?$/ also matched.
-  const costText = await page.getByRole("link", { name: /^\d[\d,]*\s+credits?$/ }).first().innerText();
-  const cost = Number(costText.match(/\d+/)?.[0] ?? NaN);
+  const cost = await readQuotedCredits(page);
   await closeSettings(page);
-  if (Number.isNaN(cost)) throw new Error(`Could not read the credit cost from Flow ("${costText}").`);
   return cost;
 }
 
@@ -1182,7 +1295,188 @@ async function pasteComposerPrompt(page: Page, editor: Locator, line: string): P
   }
 }
 
-async function typePrompt(page: Page, prompt: string): Promise<void> {
+// ---- @mentions: typing "@" in the composer opens the same add-media popover as the + button (mapped 2026-12-06).
+// Text typed after "@" goes into its "Search assets" box, not the editor. On the Characters tab an option is named
+// just "<name>" (on All: "<name> Character"). Clicking it attaches at once: the popover closes and the "@" becomes an
+// inline span.mention-chip (data-reference-type="entity") followed by a space Flow inserts itself.
+
+const MENTION_CHIP = "flow-base-prompt-box .ProseMirror span.mention-chip";
+const castNameCache = new Map<string, { names: string[]; at: number }>();
+const CAST_TTL_MS = 10 * 60_000;
+
+function projectKey(page: Page): string {
+  return new URL(page.url()).pathname.match(/\/project\/[^/]+/)?.[0] ?? page.url();
+}
+
+// Names of the project's characters and avatars, read from the ingredients picker's tabs. Needed so a mention can
+// hold spaces ("@Teddy Ngo"): the prompt alone cannot say where such a name ends.
+async function projectCastNames(page: Page, refresh = false): Promise<string[]> {
+  const key = projectKey(page);
+  const hit = castNameCache.get(key);
+  if (!refresh && hit && Date.now() - hit.at < CAST_TTL_MS) return hit.names;
+  const names = new Set<string>(Object.keys(loadLooks()));
+  const opener = page.getByRole("button", { name: "Add ingredients to the prompt box" });
+  const list = page.getByRole("listbox", { name: "Asset list" });
+  try {
+    await opener.click({ timeout: 8000 });
+    await page.locator("flow-add-menu-popover-content").waitFor({ state: "visible", timeout: 6000 });
+    for (const tabName of ["Avatars", "Characters"]) {
+      const tab = page.getByRole("tab", { name: tabName, exact: true });
+      if (!(await tab.isVisible().catch(() => false))) continue;
+      await tab.click();
+      await pause(page, 800);
+      if (!(await list.isVisible().catch(() => false))) continue;
+      await scrollAssetList(page, list, (rows) => {
+        for (const r of rows) {
+          const n = r.name.replace(/\s+(?:Character|Avatar)$/i, "").trim();
+          if (n) names.add(n);
+        }
+        return false;
+      });
+    }
+  } catch {
+    /* the cached looks still give single-word names; unknown multi-word names fall back to one word */
+  } finally {
+    await page.keyboard.press("Escape").catch(() => {});
+    await dismissOverlays(page);
+    await waitAssetPickerClosed(page).catch(() => {});
+  }
+  const out = [...names];
+  castNameCache.set(key, { names: out, at: Date.now() });
+  return out;
+}
+
+async function moveCaretToEnd(page: Page, editor: Locator): Promise<void> {
+  const focused = await editor.evaluate((el) => el.contains(document.activeElement)).catch(() => false);
+  if (!focused) await editor.focus();
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
+}
+
+async function insertComposerText(page: Page, text: string): Promise<void> {
+  if (!text) return;
+  await page.evaluate(async (t) => {
+    await navigator.clipboard.writeText(t);
+  }, text);
+  await page.keyboard.press("ControlOrMeta+v");
+  await pause(page, 250);
+  if (await assetPickerOpen(page)) {
+    await page.keyboard.press("Escape").catch(() => {});
+    await waitAssetPickerClosed(page);
+  }
+}
+
+// Flow puts a space after every chip. Drop it when the next text brings its own space or starts with punctuation.
+async function dropSpaceAfterChip(page: Page, editor: Locator): Promise<void> {
+  const trailing = await editor.evaluate((el) => {
+    const p = el.lastElementChild;
+    const last = p?.lastChild;
+    const prev = last?.previousSibling as Element | null | undefined;
+    return !!last && last.nodeType === 3 && /^[ \u00a0]$/.test(last.textContent ?? "") && !!prev?.classList?.contains("mention-chip");
+  });
+  if (trailing) await page.keyboard.press("Backspace");
+}
+
+// The popover reopens on the last tab used; an empty tab (Avatars on an account with none) has no Asset list at all.
+async function attachMention(page: Page, editor: Locator, name: string): Promise<void> {
+  const popover = page.locator("flow-add-menu-popover-content");
+  const list = page.getByRole("listbox", { name: "Asset list" });
+  const before = await page.locator(MENTION_CHIP).count();
+  let opened = false;
+  for (let attempt = 0; attempt < 3 && !opened; attempt++) {
+    if (attempt) {
+      await page.keyboard.press("Escape").catch(() => {});
+      await waitAssetPickerClosed(page).catch(() => {});
+      await moveCaretToEnd(page, editor);
+      if ((await editor.innerText()).trimEnd().endsWith("@")) await page.keyboard.press("Backspace");
+    }
+    await moveCaretToEnd(page, editor);
+    await page.keyboard.type("@", { delay: 80 });
+    opened = await popover.waitFor({ state: "visible", timeout: 5000 }).then(() => true, () => false);
+  }
+  if (!opened) throw new Error(`Typing "@" did not open Flow's asset picker for @${name} (three tries). Nothing was generated.`);
+
+  const search = popover.locator('input[aria-label="Search assets"]');
+  const exact = new RegExp(`^${escapeRe(name)}(?:\\s+(?:Character|Avatar))?$`, "i");
+  let option: Locator | null = null;
+  for (const tabName of ["Characters", "Avatars"]) {
+    const tab = popover.getByRole("tab", { name: tabName, exact: true });
+    if (!(await tab.isVisible().catch(() => false))) continue;
+    await tab.click();
+    await pause(page, 500);
+    if (await search.isVisible().catch(() => false)) await search.fill(name);
+    if (!(await list.waitFor({ state: "visible", timeout: 4000 }).then(() => true, () => false))) continue;
+    await pause(page, 600);
+    const hits = list.getByRole("option", { name: exact });
+    const n = await hits.count();
+    if (n > 1) {
+      await page.keyboard.press("Escape").catch(() => {});
+      throw new Error(`@${name}: ${n} ${tabName.toLowerCase()} share that name in Flow. Rename one, then retry. Nothing was generated.`);
+    }
+    if (n === 1) {
+      option = hits.first();
+      break;
+    }
+  }
+  if (!option) {
+    await page.keyboard.press("Escape").catch(() => {});
+    await waitAssetPickerClosed(page).catch(() => {});
+    throw new Error(`@${name} is not a Character (or Avatar) in this Flow project, so it cannot be attached. Nothing was generated.`);
+  }
+  await option.click();
+  if (!(await popover.waitFor({ state: "hidden", timeout: 6000 }).then(() => true, () => false))) {
+    const add = popover.getByRole("button", { name: "Add to prompt", exact: true });
+    if (await add.isVisible().catch(() => false)) await add.click();
+    await popover.waitFor({ state: "hidden", timeout: 8000 });
+  }
+  await waitAssetPickerClosed(page);
+  const chips = page.locator(MENTION_CHIP);
+  const after = await chips.count();
+  const label = after > before ? (await chips.nth(after - 1).innerText()).trim() : "";
+  if (after <= before || label.toLowerCase() !== name.toLowerCase()) {
+    throw new Error(`@${name} did not become a character chip in Flow's prompt box. Nothing was generated.`);
+  }
+}
+
+async function typePromptWithMentions(page: Page, editor: Locator, prompt: string): Promise<void> {
+  const knownNames = await projectCastNames(page);
+  const segments: PromptSegment[] = flowComposerSegments(prompt, { knownNames, everyMention: true });
+  const mentions = segments.filter((s) => s.type === "character").length;
+
+  await waitAssetPickerClosed(page);
+  await editor.click({ timeout: 8000 });
+  await editor.press("ControlOrMeta+a");
+  await editor.press("Backspace");
+  await pause(page, 200);
+
+  let afterChip = false;
+  for (const seg of segments) {
+    if (seg.type === "character") {
+      await attachMention(page, editor, seg.name);
+      afterChip = true;
+      continue;
+    }
+    let text = seg.value.replace(/(^|[^A-Za-z0-9._%+-])@(?=[\p{L}])/gu, "$1");
+    await moveCaretToEnd(page, editor);
+    if (afterChip && /^[\s,.!?;:)\]}"'…]/.test(text)) {
+      await dropSpaceAfterChip(page, editor);
+    }
+    if (afterChip && /^\s/.test(text)) text = text.replace(/^\s/, " ");
+    await insertComposerText(page, text);
+    afterChip = false;
+  }
+
+  const chips = await page.locator(MENTION_CHIP).count();
+  if (chips < mentions) {
+    throw new Error(`Only ${chips} of ${mentions} @character mention(s) became chips in Flow's prompt box. Nothing was generated.`);
+  }
+  const plain = await editor.innerText();
+  const left = [...plain.matchAll(/(?:^|[^A-Za-z0-9._%+-])@([\p{L}][\p{L}\p{N}_]*)/gu)].map((m) => m[1]);
+  if (left.length) {
+    throw new Error(`@${left[0]} is still plain text in Flow's prompt box instead of a character chip. Nothing was generated.`);
+  }
+}
+
+export async function typePrompt(page: Page, prompt: string): Promise<void> {
   const line = composerPromptLine(prompt);
   const editor = composerEditor(page);
   await sealComposerAfterAttach(page);
@@ -1191,6 +1485,12 @@ async function typePrompt(page: Page, prompt: string): Promise<void> {
   }
   await editor.waitFor({ state: "visible", timeout: 15_000 });
   await scrollToTop(page).catch(() => {});
+
+  if (hasCharacterMentions(prompt)) {
+    await typePromptWithMentions(page, editor, prompt);
+    await pause(page, 300);
+    return;
+  }
 
   await pasteComposerPrompt(page, editor, line);
   let got = (await editor.innerText().catch(() => "")).replace(/\s+/g, " ").trim();
@@ -1962,6 +2262,7 @@ export async function runGeneration(job: Job): Promise<string[]> {
   if (!(await start.isEnabled())) throw new Error("Flow's Start generation button is disabled; the prompt or inputs were not accepted.");
   await scrollToTop(page);
   const before = await mediaIds(page);
+  if (s.film_episode) job.stage = "GENERATING";
   await start.click();
 
   const variants = s.variants ?? 1;
@@ -2321,9 +2622,16 @@ export async function downloadAsset(
   if (!state.signedIn || !state.inProject) throw new Error(state.hint);
   const page = await getFlowPage();
   await ensureProjectGrid(page);
-  const matches = (a: FlowAsset) => a.name.toLowerCase().startsWith(name.toLowerCase());
-  const found = (await scanGrid(page, (assets) => assets.some(matches))).find(matches);
-  if (!found) throw new Error(`No asset whose title starts with "${name}". Use flow_assets to list titles.`);
+  const matches = (a: FlowAsset) => filmAssetTitleMatches(a.name, name);
+  const grid = await scanGrid(page, (assets) => assets.some(matches));
+  const found = grid.find((a) => a.name.toLowerCase() === name.toLowerCase() || optionIsExactMedia(a.name, name)) ?? grid.find(matches);
+  if (!found) {
+    throw new Error(
+      /^\d{4}-\d+$/.test(name.trim())
+        ? `No Flow asset titled exactly "${name}" (clips may already be on disk — retry merge after restarting Studio). Use flow_assets to list titles.`
+        : `No asset whose title starts with "${name}". Use flow_assets to list titles.`,
+    );
+  }
   if (found.kind === "scene") return downloadScene(page, found, targetStem, opts);
   return downloadTile(page, tileOf(page, found), targetStem, quality, opts);
 }

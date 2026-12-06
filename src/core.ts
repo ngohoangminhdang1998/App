@@ -11,6 +11,7 @@ import { extractFirstFrame, extractFrameAt, extractLastFrame } from "./chain.js"
 import { burnCaptions, captionedName, captionSetup, previewCaptions, transcribe } from "./captions.js";
 import { presenter } from "./presenter.js";
 import { repairProjectDownloads } from "./media-download.js";
+import { injectGlobalSafetyContext, preflightScene } from "./film-safety.js";
 import {
   cacheIsValid,
   compositionKey,
@@ -52,8 +53,24 @@ import {
   runGeneration,
 } from "./flow.js";
 import { buildFilmHistory, deleteFilmHistory, nextFilmNoFromHistory, recordFilmMerge } from "./film-history.js";
+import { deleteFilmSeries, getFilmSeries, listFilmSeries, nextSeriesNo, upsertFilmSeries } from "./film-series.js";
+import {
+  allocateEpisodeNo,
+  claimEpisodeNo,
+  ensureEpisodePaths,
+  episodeCoverName,
+  episodeFinalName,
+  episodePaths,
+  listEpisodeRecords,
+  mergeEpisodeClips,
+  releaseEpisodeNo,
+  sceneClipStem,
+  updateEpisodeRecord,
+  verifyVideoFile,
+  type SeriesRef,
+} from "./film-episode.js";
 import { buildPublishHistory, prunePublishHistoryStores, PUBLISH_HISTORY_KEEP } from "./publish-history.js";
-import { filmFinalSceneName, isFilmNo } from "./film-numbers.js";
+import { filmClipFileStem, filmFinalSceneName, isFilmNo, sceneNumberFromFileStem } from "./film-numbers.js";
 import {
   isPromptFormatV2,
   ensurePromptVisualTextRestriction,
@@ -64,12 +81,12 @@ import { publishOAuthBegin } from "./publish-api/connect.js";
 import { clearPlatformTokens, publicPublishApiSettings, savePublishApiSettings, studioPublishApiSettings } from "./publish-api/settings.js";
 import { guessDefaultVideo, listPublishableVideos, publishManager, summarizeClipPublish } from "./publish.js";
 import { normalizeHashtags } from "./publish-text.js";
-import { JobQueue, type Job } from "./queue.js";
+import { JobQueue, sameFilmScene, type Job, type SceneParams } from "./queue.js";
 import { dispatchGenerationJob } from "./providers/dispatch-job.js";
 import { isMuseProvider } from "./providers/active.js";
 import { writeProviderConfig } from "./providers/platform-config.js";
 import { providerPayload } from "./providers/registry.js";
-import { BIN, COMPUTER, moveToBin } from "./platform.js";
+import { BIN, COMPUTER, moveToBin, stayAwakeActive, stayAwakeBegin, stayAwakeEnd } from "./platform.js";
 import { cleanMediaRef, cleanMediaRefs, describeJobAssets as formatJobAssets, encodeFlowRef, isLocalClip } from "./media-ref.js";
 import { allocateFilmNo, ensureFilmSerialNext, listFilmNumbers, peekFilmNo } from "./film-numbers.js";
 import {
@@ -97,15 +114,27 @@ const filmTemplatePublishShape = z
   })
   .optional();
 
-export const OUTPUT_ROOT = process.env.FLOW_MCP_OUTPUT ?? join(homedir(), "flow-mcp-out");
+import {
+  defaultOutputRoot,
+  effectiveOutputRoot,
+  ensureProjectDirForFilm,
+  filmsRootStatus,
+  pickFilmsFolder,
+  projectDirForFilm,
+  listFilmProjectDirs,
+  resolveFilmProjectDir,
+  saveFilmsRoot,
+  isUnderFilmsOutput,
+} from "./film-output.js";
+
+/** Default ~/flow-mcp-out (before custom Settings root). */
+export const OUTPUT_ROOT = defaultOutputRoot();
 const words = (s: string) => s.split(/[^a-z0-9]+/i).filter((w) => w.length > 3).map((w) => w.toLowerCase());
 
-export const projectDir = (project: string) => resolve(OUTPUT_ROOT, project.replace(/[^\w.-]+/g, "_"));
+export const projectDir = (project: string, hook?: string) => projectDirForFilm(project, hook);
 
-export function ensureProjectDir(project: string): string {
-  const output_dir = projectDir(project);
-  mkdirSync(output_dir, { recursive: true });
-  return output_dir;
+export function ensureProjectDir(project: string, hook?: string): string {
+  return ensureProjectDirForFilm(project, hook);
 }
 
 /** AUTO FILM may store a basename, a stale path, or a path under another output root — always prefer the project folder. */
@@ -181,7 +210,12 @@ const sceneSchema = z.object({
   skip_download: z
     .boolean()
     .optional()
-    .describe("When true, generation finishes in Flow only: the tile is renamed for merge but nothing is saved locally. TedVerse Auto Film sets this."),
+    .describe("When true, generation finishes in Flow only: the tile is renamed for merge but nothing is saved locally."),
+  trash_after_download: z
+    .boolean()
+    .optional()
+    .describe("After download, move the clip to Flow Trash (Auto Film). Requires a local download."),
+  fast_film: z.boolean().optional().describe("Skip long queue pacing between Auto Film scenes."),
   flow_title: z
     .string()
     .min(1)
@@ -193,6 +227,17 @@ const sceneSchema = z.object({
     .min(1)
     .optional()
     .describe("Local file stem when downloaded; default is sequential scene-NN in the project folder."),
+  film_episode: z
+    .object({
+      series_id: z.string().min(1),
+      episode_no: z.number().int().min(1),
+      scene_no: z.number().int().min(1),
+      attempt_id: z.string().min(1).max(120),
+    })
+    .optional()
+    .describe(
+      "Film Series episode scene (Studio). Always a NEW Flow generation: the clip is renamed <episode>-<scene> (e.g. 0001-1), saved to the episode's Scenes folder, verified, then moved to Flow's Trash. Skipped when that file already exists and verifies.",
+    ),
   retries: z.number().int().min(0).max(3).default(1).describe("Automatic retries when Flow itself reports the generation failed."),
   technique: z.string().optional().describe("Id from flow_techniques (e.g. 'orbit-360'); its exact phrase is appended to the prompt. One per scene."),
   on_screen_text: z
@@ -262,9 +307,19 @@ const captionFields = {
 };
 
 export const shapes = {
-  status: { detailed: z.boolean().default(false).describe("When true, reads plan/name from Flow's header (never opens the account panel). Credits refresh only if that panel is already open.") },
+  status: {
+    detailed: z
+      .boolean()
+      .default(false)
+      .describe("When true, reads plan/name from Flow's header (never opens the account panel). Credits refresh only if that panel is already open."),
+    ready_check: z
+      .boolean()
+      .default(false)
+      .describe("When true, checks that Flow's prompt box and settings are visible (Studio uses this before showing Ready)."),
+  },
   generate: {
     project: z.string().min(1).describe("Folder name for the downloaded clips, e.g. 'HotelPromo'."),
+    hook: z.string().max(500).optional().describe("Auto Film hook — used with the project number to name the folder under your films root."),
     scenes: z.array(sceneSchema).min(1).max(100),
   },
   wait: {
@@ -516,6 +571,9 @@ export const shapes = {
   },
   trash: { name: z.string().min(1).describe("Exact title of the item to move to Flow's Trash, as listed by flow_assets.") },
   set_key: { key: z.string().min(1).max(200) },
+  film_output_status: {},
+  film_output_save: { root: z.string().max(1024).optional().describe("Absolute path to the films root, or empty/omit to reset to default ~/flow-mcp-out.") },
+  film_output_pick: {},
   discard: { path: z.string().min(1).describe("A saved film, still, narration or whole project folder inside the films folder, to move to this computer's bin (Mac Trash, Windows Recycle Bin).") },
   outputs: {},
   characters: {},
@@ -664,6 +722,15 @@ export const shapes = {
     hook: z.string().max(500).optional().describe("Auto Film hook / chủ đề (stored in film history after merge)."),
   },
   film_history: { limit: z.number().int().min(1).max(500).optional() },
+  film_series_list: {},
+  film_series_save: {
+    id: z.string().max(80).optional(),
+    no: z.string().max(40).optional().describe("Omit for a new series: the server assigns MAX + 1."),
+    name: z.string().min(1).max(200),
+    logo: z.string().max(800_000).optional().nullable(),
+    clear_logo: z.boolean().optional(),
+  },
+  film_series_delete: { id: z.string().min(1).max(80) },
   film_history_delete: {
     all: z.boolean().optional().describe("Clear every film history row."),
     nos: z.array(z.string().min(1)).max(500).optional().describe("4-digit batch numbers to remove."),
@@ -710,6 +777,45 @@ export const shapes = {
     project: z.string().min(1),
     clips: z.array(z.object({ stem: z.string().min(1), flow_title: z.string().min(1) })).min(1),
   },
+  film_series_next_no: {},
+  film_episode_allocate: {
+    series_id: z.string().min(1).max(80),
+    draft_id: z.string().min(1).max(80),
+    known: z.array(z.number().int().min(1)).max(2000).optional().describe("Episode numbers the Studio already holds in this series."),
+    episode_no: z.number().int().min(1).optional().describe("Register an existing draft's number instead of taking the next one."),
+  },
+  film_episode_list: { series_id: z.string().min(1).max(80) },
+  film_episode_release: { draft_id: z.string().min(1).max(80) },
+  film_episode_verify: {
+    series_id: z.string().min(1).max(80),
+    episode_no: z.number().int().min(1),
+    scene_nos: z.array(z.number().int().min(1)).max(500),
+  },
+  film_episode_resume: {
+    series_id: z.string().min(1).max(80),
+    episode_no: z.number().int().min(1),
+    scene_no: z.number().int().min(1),
+    attempt_id: z.string().min(1).max(120),
+    stage: z.enum(["rename", "download", "cleanup"]),
+    source_title: z.string().max(300).optional(),
+  },
+  film_episode_merge: {
+    draft_id: z.string().min(1).max(80),
+    series_id: z.string().min(1).max(80),
+    episode_no: z.number().int().min(1),
+    scene_nos: z.array(z.number().int().min(1)).min(1).max(500).describe("Selected scenes; all must have a verified clip."),
+    total_scenes: z.number().int().min(0).optional(),
+    hook: z.string().max(400).optional(),
+  },
+  film_episode_cover: {
+    draft_id: z.string().min(1).max(80),
+    series_id: z.string().min(1).max(80),
+    episode_no: z.number().int().min(1),
+    hook: z.string().max(400).default(""),
+    block1: z.string().max(200).optional().describe("Text block 1 (series name). Default: series name in capitals."),
+    block2: z.string().max(300).optional().describe("Text block 2. Default: 'TẬP 01 – <HOOK>'."),
+    background_image: z.string().max(1024).optional().describe("Absolute path of an image to use as the background instead of episode frames."),
+  },
   provider_info: {},
   provider_select: {
     provider: z.enum(["google-flow", "muse"]).describe("AI generation platform for this TedVerse session."),
@@ -724,11 +830,42 @@ export const shapes = {
   open_local_path: {
     path: z.string().min(1).describe("Absolute path to a file under the films output folder."),
   },
+  film_safety_preflight: {
+    scenes: z
+      .array(
+        z.object({
+          number: z.number().int().optional(),
+          prompt: z.string(),
+          reference_names: z.array(z.string()).optional(),
+        }),
+      )
+      .min(1)
+      .max(100),
+    strict_characters: z.boolean().default(true),
+  },
 };
 
 type Args<K extends keyof typeof shapes> = z.infer<z.ZodObject<(typeof shapes)[K]>>;
 
-export const jobView = ({ id, status, params, files, flow_assets, attempts, credits, progress, note, error, failed_scenes }: Job) => ({
+export const jobView = ({
+  id,
+  status,
+  params,
+  files,
+  flow_assets,
+  attempts,
+  credits,
+  progress,
+  note,
+  error,
+  failed_scenes,
+  safety_error_type,
+  reference_status,
+  safety_generation_status,
+  prompt_version,
+  stage,
+  cleanup_pending,
+}: Job) => ({
   id,
   status,
   project: params.output_dir,
@@ -742,7 +879,15 @@ export const jobView = ({ id, status, params, files, flow_assets, attempts, cred
   note,
   error,
   failed_scenes,
+  safety_error_type,
+  reference_status,
+  safety_generation_status,
+  prompt_version: prompt_version ?? params.prompt_version,
   skip_download: params.skip_download,
+  stage,
+  cleanup_pending,
+  film_episode: params.film_episode,
+  resume_film: params.resume_film?.stage,
   // Exact media the job will attach — surfaces stale Studio slots (e.g. asset:14371.png) in the Monitor.
   assets: {
     first_frame: params.first_frame,
@@ -780,6 +925,9 @@ export interface Core {
   trash(a: Args<"trash">): Promise<unknown>;
   discard(a: Args<"discard">): Promise<unknown>;
   set_key(a: Args<"set_key">): Promise<unknown>;
+  film_output_status(): Promise<unknown>;
+  film_output_save(a: Args<"film_output_save">): Promise<unknown>;
+  film_output_pick(): Promise<unknown>;
   continue_shot(a: Args<"continue_shot">): Promise<unknown>;
   agent(a: Args<"agent">): Promise<unknown>;
   outputs(): Promise<unknown>;
@@ -800,6 +948,14 @@ export interface Core {
   flow_merge(a: Args<"flow_merge">): Promise<unknown>;
   flow_composition(a: Args<"flow_composition">): Promise<unknown>;
   flow_recover_film_scenes(a: Args<"flow_recover_film_scenes">): Promise<unknown>;
+  film_series_next_no(a?: Args<"film_series_next_no">): Promise<unknown>;
+  film_episode_allocate(a: Args<"film_episode_allocate">): Promise<unknown>;
+  film_episode_list(a: Args<"film_episode_list">): Promise<unknown>;
+  film_episode_release(a: Args<"film_episode_release">): Promise<unknown>;
+  film_episode_verify(a: Args<"film_episode_verify">): Promise<unknown>;
+  film_episode_resume(a: Args<"film_episode_resume">): Promise<unknown>;
+  film_episode_merge(a: Args<"film_episode_merge">): Promise<unknown>;
+  film_episode_cover(a: Args<"film_episode_cover">): Promise<unknown>;
   flow_projects(a: Args<"flow_projects">): Promise<unknown>;
   provider_info(a: Args<"provider_info">): Promise<unknown>;
   provider_select(a: Args<"provider_select">): Promise<unknown>;
@@ -811,10 +967,14 @@ export interface Core {
   film_peek_no(a: Args<"film_peek_no">): Promise<unknown>;
   film_ensure_next(a: Args<"film_ensure_next">): Promise<unknown>;
   film_history(a?: Args<"film_history">): Promise<unknown>;
+  film_series_list(a?: Args<"film_series_list">): Promise<unknown>;
+  film_series_save(a: Args<"film_series_save">): Promise<unknown>;
+  film_series_delete(a: Args<"film_series_delete">): Promise<unknown>;
   film_history_delete(a?: Args<"film_history_delete">): Promise<unknown>;
   film_template_export(a?: Args<"film_template_export">): Promise<unknown>;
   film_template_import(a: Args<"film_template_import">): Promise<unknown>;
   open_local_path(a: Args<"open_local_path">): Promise<unknown>;
+  film_safety_preflight(a: Args<"film_safety_preflight">): Promise<unknown>;
 }
 
 // Flow's own voices: still offered when giving a character a voice, but narration no longer goes through Flow.
@@ -867,7 +1027,7 @@ export class LocalCore implements Core {
     }),
   );
 
-  async status({ detailed }: Args<"status">) {
+  async status({ detailed, ready_check }: Args<"status">) {
     const jobs = this.queue.list().map(jobView);
     const pacing = this.queue.pausedReason;
     if (isMuseProvider()) {
@@ -879,15 +1039,29 @@ export class LocalCore implements Core {
         muse,
         provider: providerPayload("muse"),
         pacing,
-        output_root: OUTPUT_ROOT,
+        output_root: effectiveOutputRoot(),
+        default_output_root: OUTPUT_ROOT,
+        films_root: filmsRootStatus(),
+        stay_awake: stayAwakeActive(),
         jobs,
       };
     }
-    const flow = await getFlowState(detailed && !this.queue.busy);
-    return { active_provider: "google-flow" as const, flow, pacing, output_root: OUTPUT_ROOT, jobs };
+    const flow = await getFlowState(detailed && !this.queue.busy, {
+      readyCheck: ready_check || (detailed && !this.queue.busy),
+    });
+    return {
+      active_provider: "google-flow" as const,
+      flow,
+      pacing,
+      output_root: effectiveOutputRoot(),
+      default_output_root: OUTPUT_ROOT,
+      films_root: filmsRootStatus(),
+      stay_awake: stayAwakeActive(),
+      jobs,
+    };
   }
 
-  async generate({ project, scenes }: Args<"generate">) {
+  async generate({ project, scenes, hook }: Args<"generate">) {
     if (isMuseProvider()) {
       const { assertMuseGenerateAllowed } = await import("./providers/muse/validate-generate.js");
       assertMuseGenerateAllowed(scenes);
@@ -901,13 +1075,46 @@ export class LocalCore implements Core {
     const unknown = scenes.find((s) => s.technique && !techniqueById(s.technique));
     if (unknown) throw new Error(`Unknown technique "${unknown.technique}". Call flow_techniques for valid ids.`);
 
-    const output_dir = ensureProjectDir(project);
+    const episodeScenes = scenes.filter((s) => s.film_episode);
+    if (episodeScenes.length && episodeScenes.length !== scenes.length) {
+      throw new Error("Film Series scenes cannot be mixed with other scenes in one call.");
+    }
+    if (episodeScenes.some((s) => s.chain_previous || s.reference_previous || s.type !== "video")) {
+      throw new Error("Film Series scenes are single video clips: chain_previous / reference_previous / images are not supported.");
+    }
+    const output_dir = episodeScenes.length ? "" : ensureProjectDir(project, hook);
     // Continue numbering after whatever is already on disk or queued, so reruns never overwrite earlier scenes.
-    const onDisk = readdirSync(output_dir).map((f) => Number(f.match(/^scene-(\d+)/)?.[1] ?? 0));
-    const queued = this.queue.list().filter((j) => j.params.output_dir === output_dir).map((j) => Number(j.params.file_stem.match(/\d+/)?.[0] ?? 0));
+    const onDisk = output_dir ? readdirSync(output_dir).map((f) => sceneNumberFromFileStem(f.replace(/\.[^.]+$/, "")) ?? 0) : [];
+    const queued = output_dir
+      ? this.queue.list()
+          .filter((j) => j.params.output_dir === output_dir)
+          .map((j) => sceneNumberFromFileStem(j.params.file_stem) ?? 0)
+      : [];
     const offset = Math.max(0, ...onDisk, ...queued);
     const jobs: Job[] = [];
+    const already_done: { scene_no: number; path: string; duration?: number }[] = [];
+    const reused: string[] = [];
     for (const [i, { chain_previous, reference_previous, technique, outfit, on_screen_text, ...scene }] of scenes.entries()) {
+      let episodeTarget: { output_dir: string; file_stem: string } | undefined;
+      if (scene.film_episode) {
+        const fe = scene.film_episode;
+        const series = getFilmSeries(fe.series_id);
+        if (!series) throw new Error("This episode's Film Series was not found. Reopen it from the Film Series tab.");
+        const paths = ensureEpisodePaths(series, fe.episode_no);
+        const file_stem = sceneClipStem(fe.scene_no, fe.episode_no);
+        const done = verifyVideoFile(join(paths.scenes, `${file_stem}.mp4`));
+        if (done.ok) {
+          already_done.push({ scene_no: fe.scene_no, path: done.path, duration: done.duration });
+          continue;
+        }
+        const active = this.queue.list().find((j) => (j.status === "queued" || j.status === "running") && sameFilmScene(j.params, scene as SceneParams));
+        if (active) {
+          jobs.push(active);
+          reused.push(active.id);
+          continue;
+        }
+        episodeTarget = { output_dir: paths.scenes, file_stem };
+      }
       // Only explicitly provided media ride along. Blank strings and empty asset: refs are dropped so a stale Studio
       // localStorage slot cannot force-attach an old Flow upload the user did not pick for this roll.
       const first_frame = cleanMediaRef(scene.first_frame);
@@ -941,6 +1148,22 @@ export class LocalCore implements Core {
           promptBody = ensurePromptDialogueDensity(promptBody);
         }
       }
+      if (scene.type === "video") {
+        promptBody = injectGlobalSafetyContext(promptBody);
+        const refNames = [
+          ...cast,
+          ...(reference_images ?? []).map((r) => (r.startsWith("asset:") ? r.slice(6) : "")).filter(Boolean),
+        ];
+        const pre = preflightScene({
+          prompt: promptBody,
+          sceneNumber: offset + i + 1,
+          referenceNames: refNames,
+          strictCharacters: refNames.length > 0,
+        });
+        if (!pre.valid) {
+          throw new Error(`Scene ${offset + i + 1} safety preflight failed: ${pre.errors.join(" ")}`);
+        }
+      }
       const hasNoSubs = promptHasNoSubtitlesClause(promptBody);
       const textFirst = noText && !hasNoSubs ? "NO SUBTITLES, NO CAPTIONS, NO TEXT OF ANY KIND ON SCREEN. " : "";
       const textLast =
@@ -957,19 +1180,31 @@ export class LocalCore implements Core {
         reference_images,
         skip_download: scene.skip_download ?? scene.type === "video",
         prompt: `${textFirst}${promptBody.replace(/\.?$/, ".")}${phrase ? ` ${phrase}` : ""}${lock}${inherit}${textLast}`,
+        prompt_original: `${textFirst}${promptBody.replace(/\.?$/, ".")}${phrase ? ` ${phrase}` : ""}${lock}${inherit}${textLast}`,
+        prompt_version: "v3" as const,
         chain_from: chain_previous ? jobs[i - 1].id : undefined,
         reference_from: reference_previous ? jobs[i - 1].id : undefined,
         output_dir,
-        file_stem: scene.file_stem ?? `scene-${String(offset + i + 1).padStart(2, "0")}`,
-        flow_title: scene.flow_title?.trim() || undefined,
+        file_stem: scene.file_stem?.trim() || filmClipFileStem(project, offset + i + 1),
+        flow_title: scene.flow_title?.trim() || (isFilmNo(project) ? filmClipFileStem(project, offset + i + 1) : undefined),
+        ...(episodeTarget
+          ? {
+              output_dir: episodeTarget.output_dir,
+              file_stem: episodeTarget.file_stem,
+              flow_title: episodeTarget.file_stem,
+              skip_download: false,
+              trash_after_download: true,
+              fast_film: true,
+            }
+          : {}),
       };
       const job = this.queue.add(params);
       const assetsNote = describeJobAssets(params);
       job.note = assetsNote;
-      console.error(`[flow-mcp ${job.id}] queued ${params.file_stem}: ${assetsNote}`);
+      console.error(`[flow-mcp ${job.id}] queued ${params.file_stem}${params.film_episode ? ` (${params.film_episode.attempt_id})` : ""}: ${assetsNote}`);
       jobs.push(job);
     }
-    return { output_dir, jobs: jobs.map(jobView) };
+    return { output_dir: output_dir || undefined, jobs: jobs.map(jobView), already_done, reused };
   }
 
   async wait({ job_ids, timeout_seconds }: Args<"wait">) {
@@ -1090,21 +1325,33 @@ export class LocalCore implements Core {
 
   // Everything already downloaded, newest project first, so the panel can show past work after a restart.
   async outputs() {
-    if (!existsSync(OUTPUT_ROOT)) return { root: OUTPUT_ROOT, projects: [] };
+    const root = effectiveOutputRoot();
     const media = /\.(mp4|webm|mov|gif|jpe?g|png|webp|m4a|mp3|wav|aiff?)$/i;
-    const projects = readdirSync(OUTPUT_ROOT, { withFileTypes: true })
-      .filter((d) => d.isDirectory())
-      .map((d) => {
-        const dir = join(OUTPUT_ROOT, d.name);
-        const files = readdirSync(dir)
+    const dirs = listFilmProjectDirs();
+    const projects = dirs
+      .map((dir) => {
+        const name = basename(dir);
+        if (!existsSync(dir)) return null;
+        let entries: string[] = [];
+        try {
+          entries = readdirSync(dir);
+        } catch {
+          return null;
+        }
+        const files = entries
           .filter((f) => media.test(f) && !f.endsWith("-lastframe.jpg"))
-          .map((f) => ({ name: f, path: join(dir, f), kind: /\.(mp4|webm|mov)$/i.test(f) ? "video" : /\.(m4a|mp3|wav|aiff?)$/i.test(f) ? "audio" : "image", mtime: statSync(join(dir, f)).mtimeMs }))
+          .map((f) => ({
+            name: f,
+            path: join(dir, f),
+            kind: /\.(mp4|webm|mov)$/i.test(f) ? "video" : /\.(m4a|mp3|wav|aiff?)$/i.test(f) ? "audio" : "image",
+            mtime: statSync(join(dir, f)).mtimeMs,
+          }))
           .sort((a, b) => a.name.localeCompare(b.name));
-        return { name: d.name, dir, files, mtime: Math.max(0, ...files.map((f) => f.mtime)) };
+        return { name, dir, files, mtime: Math.max(0, ...files.map((f) => f.mtime)) };
       })
-      .filter((p) => p.files.length)
+      .filter((p): p is NonNullable<typeof p> => !!p && p.files.length > 0)
       .sort((a, b) => b.mtime - a.mtime);
-    return { root: OUTPUT_ROOT, projects };
+    return { root, default_root: OUTPUT_ROOT, films_root: filmsRootStatus(), projects };
   }
 
   private nextStem(output_dir: string, prefix: string): string {
@@ -1185,8 +1432,7 @@ export class LocalCore implements Core {
   async discard({ path }: Args<"discard">) {
     const target = resolve(path);
     // relative() works with either separator; a path that climbs out ("..") or lands on another drive is refused.
-    const rel = relative(OUTPUT_ROOT, target);
-    if (!rel || rel.startsWith("..") || isAbsolute(rel)) throw new Error("Only things inside your films folder can be moved to the bin from here.");
+    if (!isUnderFilmsOutput(target)) throw new Error("Only things inside your films folder can be moved to the bin from here.");
     if (!existsSync(target)) throw new Error("That file is already gone.");
     return { trashed: target, to: moveToBin(target), bin: BIN };
   }
@@ -1281,6 +1527,34 @@ export class LocalCore implements Core {
   // Panel only: deliberately NOT registered as an MCP tool, so a key typed into Flow Studio never reaches Claude.
   async set_key({ key }: Args<"set_key">) {
     return saveGeminiKey(key);
+  }
+
+  async film_output_status() {
+    return filmsRootStatus();
+  }
+
+  async film_output_save({ root }: Args<"film_output_save">) {
+    const saved = saveFilmsRoot(root ?? "");
+    return { ...filmsRootStatus(), saved_root: saved.root };
+  }
+
+  async film_output_pick() {
+    const picked = pickFilmsFolder();
+    if (picked.cancelled) return { ...filmsRootStatus(), cancelled: true as const };
+    return { ...filmsRootStatus(), saved_root: picked.root ?? "" };
+  }
+
+  async film_safety_preflight({ scenes, strict_characters }: Args<"film_safety_preflight">) {
+    const results = scenes.map((s, i) =>
+      preflightScene({
+        prompt: injectGlobalSafetyContext(s.prompt),
+        sceneNumber: s.number ?? i + 1,
+        referenceNames: s.reference_names,
+        strictCharacters: strict_characters,
+      }),
+    );
+    const blocked = results.filter((r) => !r.valid).length;
+    return { ok: blocked === 0, blocked, scenes: results };
   }
 
   voices = voicesHere;
@@ -1444,23 +1718,16 @@ export class LocalCore implements Core {
     return { composition: getComposition(project) ?? null };
   }
 
+  // Read-only and exact: reports whether each clip's own recorded title is in the grid. It never renames anything and
+  // never matches loosely (stems, legacy names), because film numbers repeat across series and an old clip of
+  // another episode is not this scene's clip.
   async flow_recover_film_scenes({ project, clips }: Args<"flow_recover_film_scenes">) {
     if (this.queue.busy) throw new Error(BUSY);
-    const { repairMissingFilmTitles } = await import("./flow.js");
-    const renamed = await repairMissingFilmTitles(project, clips).catch(() => []);
     const grid = await listAssets();
     const flowProjectId = grid.find((a) => a.projectId)?.projectId;
     const scenes = clips.map((clip, order) => {
       const flow_title = clip.flow_title.trim();
-      const legacy = `${project}-${clip.stem}`;
-      const hit = grid.find(
-        (a) =>
-          a.kind === "video" &&
-          (a.name === flow_title ||
-            a.name === clip.stem ||
-            a.name === legacy ||
-            a.name === `${project}-${flow_title}`),
-      );
+      const hit = grid.find((a) => a.kind === "video" && a.name === flow_title);
       if (!hit) return { order: order + 1, stem: clip.stem, flow_title, found: false as const };
       return {
         order: order + 1,
@@ -1472,7 +1739,7 @@ export class LocalCore implements Core {
         kind: hit.kind,
       };
     });
-    return { project, flow_project_id: flowProjectId, scenes, renamed_on_flow: renamed };
+    return { project, flow_project_id: flowProjectId, scenes, renamed_on_flow: [] as string[] };
   }
 
   async flow_merge({ project, clips, force, hook }: Args<"flow_merge">) {
@@ -1501,6 +1768,8 @@ export class LocalCore implements Core {
         reused: true,
       };
     }
+    stayAwakeBegin();
+  try {
     const credits_remaining = isMuseProvider()
       ? undefined
       : await refreshFlowCreditsOnce().catch(() => undefined);
@@ -1508,6 +1777,7 @@ export class LocalCore implements Core {
     const composition = isMuseProvider()
       ? await (await import("./film-merge-local.js")).mergeMuseClipsLocally({
           tedverseProject: project,
+          hook: hook || "",
           clips: orderedClips,
           aspect_ratio: "9:16",
           force: Boolean(force),
@@ -1520,23 +1790,33 @@ export class LocalCore implements Core {
           })
         : await (await import("./film-merge-local.js")).mergeClipsLocally({
             tedverseProject: project,
+            hook: hook || "",
             clips: orderedClips,
             aspect_ratio: "9:16",
             force: Boolean(force),
           });
     maybeRecordHistory(composition);
     if (composition.merge_status === "completed" && composition.cached_video_path) {
-      const dir = projectDir(project);
+      const dir = resolveFilmProjectDir(project, hook || "", {
+        localPaths: orderedClips.map((c) => c.local_path),
+      });
       const { pruneProjectVideosExceptFinal } = await import("./film-merge-local.js");
       pruneProjectVideosExceptFinal(dir, composition.cached_video_path);
     }
+    const film_dir = resolveFilmProjectDir(project, hook || "", {
+      localPaths: orderedClips.map((c) => c.local_path),
+    });
     return {
       composition,
       merge_status: composition.merge_status,
       publish_status: composition.publish_status,
       local_video: composition.cached_video_path,
+      film_dir,
       credits_remaining,
     };
+  } finally {
+    stayAwakeEnd();
+  }
   }
 
   async publish({
@@ -1567,13 +1847,9 @@ export class LocalCore implements Core {
       ephemeral = true;
     }
     if (!resolved) throw new Error("Pick a merged film from the Auto Film list (Done, local .mp4), then Publish.");
-    if (resolved && !ephemeral) {
-      const root = resolve(OUTPUT_ROOT);
-      const underRoot = !relative(root, resolved).startsWith("..") && !isAbsolute(relative(root, resolved));
+    if (resolved && !ephemeral && !isUnderFilmsOutput(resolved)) {
       const underProject = !relative(dir, resolved).startsWith("..") && !isAbsolute(relative(dir, resolved));
-      if (!underRoot && !underProject) {
-        throw new Error("Video must be in your flow-mcp-out folder on this PC.");
-      }
+      if (!underProject) throw new Error("Video must be in your films folder on this PC.");
     }
     const flowTitle =
       flow_video_name?.trim() ||
@@ -1627,22 +1903,24 @@ export class LocalCore implements Core {
     const composition = getComposition(project);
     let resolved: string | undefined;
     let ephemeral = false;
+    if (video?.trim()) {
+      const candidate = isAbsolute(video) ? resolve(video) : resolve(dir, video);
+      if (existsSync(candidate)) resolved = candidate;
+    }
     const flowId = flow_project_id ?? composition?.flow_project_id;
     const handle =
       flow_video_id ??
       (composition?.publish_status === "ready_to_publish"
         ? `title:${composition.composition_name || filmFinalSceneName(project)}`
         : undefined);
-    if (flowId && handle) {
+    if (!resolved && flowId && handle) {
       resolved = await fetchFlowVideoStaging(flowId, handle);
       ephemeral = true;
-    } else if (video?.trim()) {
-      resolved = isAbsolute(video) ? resolve(video) : resolve(dir, video);
-      if (!existsSync(resolved)) throw new Error("Pick a Flow video or finish merging first.");
+    }
+    if (!resolved) throw new Error("Pick a merged film from the Auto Film list (Done, local .mp4), then Publish.");
+    if (!ephemeral && !isUnderFilmsOutput(resolved)) {
       const rel = relative(dir, resolved);
-      if (rel.startsWith("..") || isAbsolute(rel)) throw new Error("Video must be in this project's folder.");
-    } else {
-      throw new Error("Pick a Flow video or finish merging in Google Flow first.");
+      if (rel.startsWith("..") || isAbsolute(rel)) throw new Error("Video must be in your films folder on this PC.");
     }
     try {
       return await publishManager.retry({
@@ -1673,7 +1951,12 @@ export class LocalCore implements Core {
       if (a.facebook.appId !== undefined) patch.facebook.appId = a.facebook.appId;
       if (a.facebook.appSecret) patch.facebook.appSecret = a.facebook.appSecret;
       if (a.facebook.pageId !== undefined) patch.facebook.pageId = a.facebook.pageId;
-      if (a.facebook.accessToken) patch.facebook.accessToken = a.facebook.accessToken;
+      if (a.facebook.accessToken) {
+        patch.facebook.accessToken = a.facebook.accessToken;
+        const { facebookNormalizePastedToken } = await import("./publish-api/facebook.js");
+        const norm = await facebookNormalizePastedToken(a.facebook.accessToken, a.facebook.pageId);
+        if (norm) Object.assign(patch.facebook, norm);
+      }
     }
     if (a.tiktok) {
       patch.tiktok = {};
@@ -1757,12 +2040,162 @@ export class LocalCore implements Core {
     return { rows: buildFilmHistory(limit ?? 100) };
   }
 
+  async film_series_list() {
+    return { rows: listFilmSeries() };
+  }
+
+  async film_series_save(a: Args<"film_series_save">) {
+    const row = upsertFilmSeries(a);
+    return { series: row, rows: listFilmSeries() };
+  }
+
+  async film_series_delete({ id }: Args<"film_series_delete">) {
+    if (!deleteFilmSeries(id)) throw new Error("Series not found.");
+    return { rows: listFilmSeries() };
+  }
+
+  async film_series_next_no() {
+    return { no: nextSeriesNo() };
+  }
+
+  async film_episode_allocate({ series_id, draft_id, known, episode_no }: Args<"film_episode_allocate">) {
+    if (!getFilmSeries(series_id)) throw new Error("Film Series not found. Save the series first.");
+    const row = episode_no ? claimEpisodeNo({ series_id, draft_id, episode_no }) : allocateEpisodeNo({ series_id, draft_id, known });
+    return { episode: row };
+  }
+
+  async film_episode_list({ series_id }: Args<"film_episode_list">) {
+    const series = getFilmSeries(series_id);
+    return {
+      rows: listEpisodeRecords(series_id).map((e) => ({ ...e, paths: series ? episodePaths(series, e.episode_no) : undefined })),
+    };
+  }
+
+  async film_episode_release({ draft_id }: Args<"film_episode_release">) {
+    return { released: releaseEpisodeNo(draft_id) };
+  }
+
+  private episodeSeries(series_id: string): SeriesRef {
+    const series = getFilmSeries(series_id);
+    if (!series) throw new Error("This episode's Film Series was not found.");
+    return series;
+  }
+
+  /** Which scenes already have a verified local clip (exists, not empty, a real video). Only these may be skipped. */
+  async film_episode_verify({ series_id, episode_no, scene_nos }: Args<"film_episode_verify">) {
+    const paths = episodePaths(this.episodeSeries(series_id), episode_no);
+    return {
+      paths,
+      scenes: scene_nos.map((scene_no) => {
+        const file_stem = sceneClipStem(scene_no, episode_no);
+        return { scene_no, file_stem, ...verifyVideoFile(join(paths.scenes, `${file_stem}.mp4`)) };
+      }),
+    };
+  }
+
+  /** Re-queues the unfinished step of a scene whose clip is already in Flow (after a restart lost the job). */
+  async film_episode_resume({ series_id, episode_no, scene_no, attempt_id, stage, source_title }: Args<"film_episode_resume">) {
+    const paths = ensureEpisodePaths(this.episodeSeries(series_id), episode_no);
+    const file_stem = sceneClipStem(scene_no, episode_no);
+    const film_episode = { series_id, episode_no, scene_no, attempt_id };
+    const local = verifyVideoFile(join(paths.scenes, `${file_stem}.mp4`));
+    if (local.ok && (stage === "download" || stage === "rename")) stage = "cleanup";
+    const active = this.queue.list().find((j) => (j.status === "queued" || j.status === "running") && sameFilmScene(j.params, { film_episode } as SceneParams));
+    if (active) return { jobs: [jobView(active)], reused: [active.id] };
+    const job = this.queue.add({
+      prompt: `(resume ${stage} of ${file_stem})`,
+      type: "video",
+      max_credits: 0,
+      output_dir: paths.scenes,
+      file_stem,
+      flow_title: file_stem,
+      film_episode,
+      resume_film: { stage, flow_title: file_stem, source_title },
+      trash_after_download: true,
+      fast_film: true,
+    });
+    return { jobs: [jobView(job)], reused: [] };
+  }
+
+  async film_episode_merge({ draft_id, series_id, episode_no, scene_nos, total_scenes, hook }: Args<"film_episode_merge">) {
+    if (this.queue.list().some((j) => j.status === "running" && j.params.film_episode?.series_id === series_id && j.params.film_episode.episode_no === episode_no)) {
+      throw new Error("A scene of this episode is still being processed. Merge when it finishes.");
+    }
+    const series = this.episodeSeries(series_id);
+    const paths = ensureEpisodePaths(series, episode_no);
+    const clips = scene_nos.map((scene_no) => ({ scene_no, path: join(paths.scenes, `${sceneClipStem(scene_no, episode_no)}.mp4`) }));
+    const output = join(paths.output, episodeFinalName(episode_no, series.name));
+    try {
+      const out = mergeEpisodeClips(clips, output, scene_nos);
+      const record = updateEpisodeRecord(draft_id, {
+        hook,
+        final_video: out.path,
+        total_scenes: total_scenes ?? scene_nos.length,
+        generated_scenes: out.scene_count,
+        duration: Math.round(out.duration * 100) / 100,
+        merge_status: "completed",
+        merge_error: undefined,
+        completed_at: new Date().toISOString(),
+      });
+      return { ...out, episode: record };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      try {
+        updateEpisodeRecord(draft_id, { merge_status: "failed", merge_error: message });
+      } catch {
+        /* an unnumbered draft has no record to mark */
+      }
+      throw new Error(message);
+    }
+  }
+
+  async film_episode_cover({ draft_id, series_id, episode_no, hook, block1, block2, background_image }: Args<"film_episode_cover">) {
+    const series = this.episodeSeries(series_id);
+    const paths = ensureEpisodePaths(series, episode_no);
+    const out = join(paths.cover, episodeCoverName(episode_no));
+    const clips = existsSync(paths.scenes)
+      ? readdirSync(paths.scenes)
+          .filter((f) => new RegExp(`^${String(episode_no).padStart(4, "0")}-\\d+\\.mp4$`).test(f))
+          .sort()
+          .map((f) => join(paths.scenes, f))
+      : [];
+    const { renderEpisodeCover } = await import("./film-cover.js");
+    const base = { series_name: series.name, episode_no, hook, logo_used: Boolean(series.logo), logo_ref: series.logo ? `series:${series.id}` : undefined };
+    try {
+      const cover = await renderEpisodeCover({
+        seriesName: series.name,
+        episodeNo: episode_no,
+        hook,
+        block1: block1?.trim() || undefined,
+        block2: block2?.trim() || undefined,
+        logo: series.logo,
+        clips,
+        backgroundImage: background_image?.trim() || undefined,
+        out,
+      });
+      const meta = { ...base, status: "ready" as const, path: cover.path, logo_used: cover.logo_used, block1: cover.block1, block2: cover.block2, background: cover.background, generated_at: new Date().toISOString() };
+      let record;
+      try {
+        record = updateEpisodeRecord(draft_id, { cover: meta });
+      } catch {
+        record = undefined;
+      }
+      return { cover: meta, episode: record };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      try {
+        updateEpisodeRecord(draft_id, { cover: { ...base, status: "failed", error: message, block1: block1 ?? "", block2: block2 ?? "", background: "", generated_at: new Date().toISOString() } });
+      } catch {
+        /* unnumbered draft */
+      }
+      throw new Error(`Cover failed: ${message}`);
+    }
+  }
+
   async open_local_path({ path }: Args<"open_local_path">) {
     const resolved = resolve(path.trim());
-    const root = resolve(OUTPUT_ROOT);
-    const rel = relative(root, resolved);
-    if (rel.startsWith("..") || isAbsolute(rel)) {
-      throw new Error("Path must be under your films folder (flow-mcp-out).");
+    if (!isUnderFilmsOutput(resolved)) {
+      throw new Error("Path must be under your films folder.");
     }
     if (!existsSync(resolved)) throw new Error(`File not found: ${basename(resolved)}`);
     openPath(resolved);
@@ -1853,8 +2286,7 @@ export async function captionPreviewHere(a: Args<"caption_preview">) {
 
 export async function captionsHere({ project, ...a }: Args<"captions">) {
   // Save next to the video when it is already one of the user's films, otherwise in a Captions folder.
-  const rel = relative(OUTPUT_ROOT, dirname(a.video));
-  const inFilms = rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+  const inFilms = isUnderFilmsOutput(dirname(a.video));
   const dir = project ? projectDir(project) : inFilms ? dirname(a.video) : projectDir("Captions");
   mkdirSync(dir, { recursive: true });
   return burnCaptions(a.video, a, captionedName(dir, a.video));

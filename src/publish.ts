@@ -327,7 +327,13 @@ export class PublishManager {
     const pool = opts.platforms ?? (["tiktok", "youtube", "facebook"] as PublishPlatform[]);
     const failed = pool.filter((p) => {
       const st = rec.platforms[p];
-      return st && (st.status === "failed" || st.status === "needs_attention" || st.status === "auth_required" || st.status === "unknown");
+      return (
+        st &&
+        (st.status === "failed" ||
+          st.status === "needs_attention" ||
+          st.status === "auth_required" ||
+          st.status === "unknown")
+      );
     });
     if (!failed.length) throw new Error("Nothing to retry — only failed or uncertain platforms are retried.");
     return this.publish({
