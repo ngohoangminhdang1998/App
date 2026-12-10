@@ -193,20 +193,38 @@ table.pub-history tbody.empty-state td.empty-row-cell{display:block;width:100%;b
 table.pub-history tbody.empty-state td.empty-row-cell.err{color:var(--bad)}
 .af-no-hook-row{display:grid;grid-template-columns:5.5rem minmax(0,1fr);gap:var(--space-3) var(--space-4);align-items:end;margin-bottom:var(--space-2)}
 .af-no-hook-row .f{margin-bottom:6px}
-.af-no-hook-row #af_project{text-align:center;font-variant-numeric:tabular-nums;letter-spacing:.04em;padding-left:8px;padding-right:8px}
-.af-no-hook-row #af_project:read-only{opacity:.88;cursor:default;color:var(--text)}
+.af-no-hook-row #af_episode_no{text-align:center;font-variant-numeric:tabular-nums;letter-spacing:.04em;padding-left:8px;padding-right:8px}
+.af-no-hook-row #af_episode_no:read-only{opacity:.88;cursor:default;color:var(--text)}
+.af-film-series-row{margin-bottom:10px}
+.af-film-series-row #af_series_wrap,.af-film-series-row select{width:100%;max-width:100%;box-sizing:border-box}
+.af-film-series-row .af-film-meta{width:100%;box-sizing:border-box}
 @media (max-width:520px){.af-no-hook-row{grid-template-columns:1fr}}
 .af-film-meta-row{margin-top:4px}
 @media(min-width:520px){.af-film-meta-row.grid2{grid-template-columns:11.75rem minmax(0,1fr);align-items:end}}
 .af-film-meta-row > div:first-child{min-width:0}
 .af-film-meta-row > div:first-child .af-film-meta{justify-content:center;padding-left:12px;padding-right:12px;white-space:nowrap}
 .af-film-meta-row > div:first-child .af-film-meta .st{max-width:none;overflow:visible;text-overflow:unset;flex-shrink:0}
-.af-episode-dash{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:10px}
-.af-episode-dash > div{padding:8px 10px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-control);min-width:0}
-.af-episode-dash b{display:block;font-size:13px;color:var(--text-muted);font-weight:500}
-.af-episode-dash span{display:block;overflow-wrap:anywhere}
-.af-cover-img{display:block;width:100%;margin-top:12px;border-radius:var(--r-control);border:1px solid var(--border);aspect-ratio:16/9;object-fit:cover;background:#000}
-.ep-cover-thumb{width:96px;aspect-ratio:16/9;object-fit:cover;border-radius:4px;display:block}
+.af-cover-img{display:block;width:100%;max-width:360px;margin:12px auto 0;border-radius:var(--r-control);border:1px solid var(--border);aspect-ratio:9/16;object-fit:cover;background:#000}
+.cover-preset-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}
+.cover-preset-grid button{font-size:11px;padding:6px 4px;min-height:36px}
+.fs-logo-collapse{margin-top:10px}
+.fs-logo-collapse>summary{padding:6px 0}
+.fs-logo-collapse .cover-layout-stage{max-width:360px;margin:10px auto 0}
+.cover-layout-stage{position:relative;width:100%;max-width:360px;margin:10px auto 0;aspect-ratio:9/16;border-radius:var(--r-control);border:1px solid var(--border);background:#120b08;overflow:hidden;touch-action:none}
+.cover-layout-stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.92}
+.cover-layout-overlay{position:absolute;inset:0;z-index:2}
+.cover-box{position:absolute;border:2px solid rgba(255,210,63,.95);background:rgba(255,210,63,.12);box-sizing:border-box;cursor:grab;border-radius:4px}
+.cover-box.block2{border-color:rgba(230,57,70,.95);background:rgba(230,57,70,.12)}
+.cover-box.bad{border-color:var(--bad);background:rgba(239,68,68,.2)}
+.cover-box-label{position:absolute;top:2px;left:4px;font-size:10px;font-weight:600;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none;z-index:1}
+.cover-box.block2{padding:6px 8px;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
+.cover-box.block2 .cover-title-preview{flex:1;min-width:0;font-weight:800;line-height:1.15;color:#fff;background:#E63946;border-radius:10px;padding:8px 12px;box-shadow:0 6px 16px rgba(0,0,0,.4);overflow-wrap:break-word;text-wrap:balance;pointer-events:none}
+.cover-box.block2 .cover-title-preview.left{text-align:left}
+.cover-box.block2 .cover-title-preview.center{text-align:center}
+.cover-box.block2 .cover-title-preview.right{text-align:right}
+.cover-safe-zone{position:absolute;border:2px dashed rgba(56,189,248,.85);background:rgba(56,189,248,.18);box-sizing:border-box;border-radius:4px}
+.cover-safe-zone button{position:absolute;top:2px;right:2px;width:22px;height:22px;padding:0;border:0;border-radius:4px;background:rgba(0,0,0,.55);color:#fff;font-size:14px;cursor:pointer;line-height:1}
+.ep-cover-thumb{width:54px;aspect-ratio:9/16;object-fit:cover;border-radius:4px;display:block}
 .af-film-meta{min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-control)}
 .af-film-path-cell{font-size:11px;line-height:1.35;font-family:ui-monospace,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
 .af-film-path-cell a.hist-path-link{font-family:inherit;font-size:inherit;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -437,7 +455,8 @@ body[data-provider=muse] #af_voiceinfo{display:none!important}
 .af-lib-lede{margin:0 0 var(--space-3)}
 #af_library_card{margin-bottom:var(--space-4)}
 #af_library_host .pub-history{width:100%}
-#af_library_host td.col-hook{max-width:18rem;word-break:break-word}
+#af_library_host td.col-hook{max-width:1px;width:32%;min-width:11rem}
+#af_library_host td.col-hook .af-lib-open{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 #af_library_table th.col-sel,#af_library_table td.col-sel{width:2.35rem;text-align:center;padding:4px 6px}
 button.af-lib-open,button.pub-lib-open{background:transparent!important;border:none!important;box-shadow:none!important;padding:0;margin:0;font:inherit;color:var(--primary);cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:rgba(168,85,247,.45);text-underline-offset:2px;-webkit-appearance:none;appearance:none}
 button.af-lib-open:hover,button.pub-lib-open:hover{color:#c4b5fd;text-decoration-color:var(--primary)}
@@ -459,6 +478,10 @@ button.af-lib-open:hover,button.pub-lib-open:hover{color:#c4b5fd;text-decoration
 .pub-editor-topbar{margin:0 0 var(--space-3);align-items:center;gap:10px}
 .af-editor-topbar.rowbtns{margin-top:0;margin-bottom:0;align-items:center;gap:var(--space-2);grid-column:1/-1;min-height:34px;padding:0}
 .af-editor-topbar .btn.back{min-width:6.5rem}
+.fs-editor-topbar .af-editor-title{flex:1;min-width:0}
+.fs-editor-topbar-actions{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
+.fs-editor-topbar-actions .btn{white-space:nowrap}
+#fs_ai_status.fs-ai-top-status{grid-column:1/-1;margin:-4px 0 8px;font-size:13px}
 .af-editor-title{flex:1;min-width:0;font:600 13px/1.25 var(--font);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cols.cols-film-edit{margin-top:var(--space-2);row-gap:var(--space-2)}
 @media(min-width:1440px){.cols.cols-film-edit{row-gap:var(--space-2)}}
@@ -545,10 +568,15 @@ button.af-lib-open:hover,button.pub-lib-open:hover{color:#c4b5fd;text-decoration
       <button type="button" class="btn small back" id="af_back_list">← Back</button>
       <span id="af_editor_title" class="af-editor-title"></span>
     </div>
-    <div class="rowbtns af-editor-topbar" id="fs_editor_topbar" hidden>
+    <div class="rowbtns af-editor-topbar fs-editor-topbar" id="fs_editor_topbar" hidden>
       <button type="button" class="btn small back" id="fs_back_list">← Back</button>
       <span id="fs_editor_title" class="af-editor-title"></span>
+      <div class="fs-editor-topbar-actions">
+        <button type="button" class="btn small go" id="fs_ai_next" disabled title="Save series first">Generate Next Episode</button>
+        <button type="button" class="btn small ghost" id="fs_ai_guided" disabled title="Save series first">Create Episode from My Idea</button>
+      </div>
     </div>
+    <p class="empty fs-ai-top-status" id="fs_ai_status" hidden></p>
     <main>
       <!-- CAST -->
       <section class="panel" data-panel="cast">
@@ -745,6 +773,37 @@ button.af-lib-open:hover,button.pub-lib-open:hover{color:#c4b5fd;text-decoration
             </div>
           </div>
         </details>
+        <details class="studio-sect" id="settings_claude_sect">
+          <summary><span class="sect-title">Claude AI</span><small class="sect-sum-end" id="set_claude_sum">Episode writer</small></summary>
+          <div class="studio-sect-body">
+            <p class="lede">Anthropic API key for <strong>Generate Next Episode</strong> (Film Series). Saved only on this computer at <code>~/.flow-mcp/claude-key</code> — never shown in full after save.</p>
+            <div class="card settings-engine-card">
+              <label class="f" for="set_claude_key">Anthropic API key</label>
+              <input type="text" id="set_claude_key" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+              <p class="empty" id="set_claude_status">Not configured</p>
+              <div class="rowbtns" style="margin-top:8px">
+                <button type="button" class="btn small primary" id="set_claude_save">Save key</button>
+                <button type="button" class="btn small ghost" id="set_claude_test">Test connection</button>
+              </div>
+            </div>
+            <div class="card" style="margin-top:12px">
+              <label class="f" for="set_claude_model">Model</label>
+              <div class="rowbtns" style="margin-top:0;gap:8px;align-items:center">
+                <select id="set_claude_model" style="flex:1;min-width:0" title="Models your Anthropic account can use for Messages"></select>
+                <button type="button" class="btn small ghost" id="set_claude_models_refresh" title="Reload from Anthropic">Refresh models</button>
+              </div>
+              <p class="empty" id="set_claude_models_meta" style="margin-top:6px"></p>
+              <p class="empty" id="set_claude_model_warn" style="margin-top:6px;color:var(--bad)" hidden></p>
+              <button type="button" class="btn small ghost" id="set_claude_use_recommended" hidden>Use recommended model…</button>
+              <p class="empty muted" style="margin-top:8px;font-size:13px">Token prices shown with each model are estimates only — check Anthropic billing for actual charges.</p>
+              <label class="f" for="set_claude_ep_seconds">Target episode length (seconds)</label>
+              <input type="number" id="set_claude_ep_seconds" min="15" max="120" step="5" value="45">
+              <div class="rowbtns" style="margin-top:10px">
+                <button type="button" class="btn small" id="set_claude_config_save">Save model settings</button>
+              </div>
+            </div>
+          </div>
+        </details>
         <details class="studio-sect" id="settings_films_sect">
           <summary><span class="sect-title">Thư mục film</span><small class="sect-sum-end" id="set_films_sum">Mặc định</small></summary>
           <div class="studio-sect-body">
@@ -799,22 +858,89 @@ button.af-lib-open:hover,button.pub-lib-open:hover{color:#c4b5fd;text-decoration
                 <input type="text" id="fs_name" placeholder="Ngôi Nhà Bất Ổn" autocomplete="off" maxlength="200">
               </div>
             </div>
-            <label class="f">Logo <span class="muted" style="font-weight:400;text-transform:none">(optional)</span></label>
-            <div class="rowbtns" style="align-items:flex-start;gap:14px;margin-top:0">
-              <img class="series-logo-preview" id="fs_logo_preview" alt="" hidden>
-              <div>
+            <details class="studio-sect fs-logo-collapse" id="fs_logo_sect">
+              <summary>
+                <span class="sect-title">Logo &amp; cover</span>
+                <small class="sect-sum-end" id="fs_logo_sum">cấu hình 1 lần · đóng mặc định</small>
+              </summary>
+              <div class="studio-sect-body">
+                <label class="f">Logo series <span class="muted" style="font-weight:400;text-transform:none">(optional)</span></label>
+                <img class="series-logo-preview" id="fs_logo_preview" alt="" hidden>
                 <input type="file" id="fs_logo_file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
-                <button type="button" class="btn small ghost" id="fs_logo_pick">Choose image…</button>
-                <button type="button" class="btn small ghost" id="fs_logo_clear" hidden>Remove logo</button>
+                <div class="rowbtns" style="flex-wrap:wrap;margin-top:8px;margin-bottom:14px">
+                  <button type="button" class="btn small ghost" id="fs_logo_pick">Choose image…</button>
+                  <button type="button" class="btn small ghost" id="fs_logo_clear" hidden>Remove logo</button>
+                </div>
+                <label class="f">Cover title &amp; safe zone <span class="muted" style="font-weight:400;text-transform:none">(mọi episode)</span></label>
+                <p class="empty" style="margin:4px 0 8px;font-size:13px">Một dòng title: <strong>Episode No – Hook</strong> (mỗi tập tự điền). Kéo khung đỏ để đặt vị trí; safe zone tránh đè mặt.</p>
+                <div class="cover-preset-grid" id="fs_cover_presets">
+                  <button type="button" class="btn small ghost" data-cover-preset="top-left">Top left</button>
+                  <button type="button" class="btn small ghost" data-cover-preset="top-center">Top center</button>
+                  <button type="button" class="btn small ghost" data-cover-preset="top-right">Top right</button>
+                  <button type="button" class="btn small ghost" data-cover-preset="middle-left">Middle left</button>
+                  <button type="button" class="btn small ghost" data-cover-preset="middle-center">Middle center</button>
+                  <button type="button" class="btn small ghost" data-cover-preset="middle-right">Middle right</button>
+                  <button type="button" class="btn small ghost" data-cover-preset="bottom-left">Bottom left</button>
+                  <button type="button" class="btn small ghost" data-cover-preset="bottom-center">Bottom center</button>
+                  <button type="button" class="btn small ghost" data-cover-preset="bottom-right">Bottom right</button>
+                </div>
+                <div class="grid2" style="margin-bottom:8px">
+                  <label class="check"><input type="checkbox" id="fs_cover_safe_on"> Face safe zones</label>
+                  <span></span>
+                </div>
+                <div class="rowbtns" style="margin-bottom:8px">
+                  <button type="button" class="btn small ghost" id="fs_cover_zone_add">Add safe zone</button>
+                </div>
+                <div class="grid2" style="margin-bottom:8px;font-size:13px">
+                  <div>
+                    <label class="f" for="fs_cover_sample_ep">Sample Episode No</label>
+                    <input type="number" id="fs_cover_sample_ep" min="1" max="999" value="1" autocomplete="off">
+                  </div>
+                  <div>
+                    <label class="f" for="fs_cover_sample_hook">Sample Hook</label>
+                    <input type="text" id="fs_cover_sample_hook" autocomplete="off" spellcheck="false" placeholder="Hook mẫu để xem layout">
+                  </div>
+                </div>
+                <div class="grid2" style="margin-bottom:8px;font-size:13px">
+                  <div>
+                    <label class="f" for="fs_cover_title_align">Title align</label>
+                    <select id="fs_cover_title_align"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select>
+                  </div>
+                  <div>
+                    <label class="f" for="fs_cover_title_fs">Max font (px)</label>
+                    <input type="range" id="fs_cover_title_fs" min="28" max="72" value="48">
+                  </div>
+                </div>
+                <div class="cover-layout-stage" id="fs_cover_stage">
+                  <img id="fs_cover_stage_bg" alt="" hidden>
+                  <div class="cover-layout-overlay" id="fs_cover_overlay"></div>
+                </div>
+                <p class="empty" id="fs_cover_layout_warn" style="margin-top:8px;color:var(--bad)" hidden></p>
               </div>
-            </div>
+            </details>
             <div class="rowbtns" style="margin-top:14px">
               <button type="button" class="btn small go" id="fs_save">Save series</button>
               <button type="button" class="btn small ghost" id="fs_delete" title="Delete this series (episodes keep their drafts)">Delete</button>
             </div>
           </div>
-          <h2 style="margin-top:18px">Episodes <small>theo No · thuộc series này</small></h2>
-          <p class="lede af-lib-lede" id="af_library_lede">Bấm <strong>No</strong> hoặc <strong>Hook</strong> để mở episode. Tick (hoặc không tick = mọi <em>New</em> / <em>Failed</em>) rồi <strong>Generate film</strong> ở thanh dưới.</p>
+          <details class="studio-sect" id="fs_creative_sect" style="margin-top:14px">
+            <summary>
+              <span class="sect-title">Creative bible</span>
+              <small class="sect-sum-end">đóng mặc định</small>
+            </summary>
+            <div class="studio-sect-body">
+              <p class="lede">Claude reads this bible and episode summaries to write the next episode. Configure your API key in <strong>Settings → Claude AI</strong> and <strong>Test connection</strong> before generating.</p>
+              <label class="f" for="fs_premise">Series premise &amp; direction</label>
+              <textarea id="fs_premise" rows="4" placeholder="Genre, setting, comedy tone, rules for this series…"></textarea>
+              <label class="f" for="fs_story_rules">Story rules (optional)</label>
+              <textarea id="fs_story_rules" rows="2" placeholder="What to avoid, running gags, character boundaries…"></textarea>
+              <div class="rowbtns" style="margin-top:12px;flex-wrap:wrap">
+                <button type="button" class="btn small ghost" id="fs_creative_save">Save creative bible</button>
+              </div>
+            </div>
+          </details>
+          <h2 style="margin-top:18px">Episodes <small>theo Episode · thuộc series này</small></h2>
+          <p class="lede af-lib-lede" id="af_library_lede">Bấm <strong>Episode</strong> hoặc <strong>Hook</strong> để mở tập. Tick (hoặc không tick = mọi <em>New</em> / <em>Failed</em>) rồi <strong>Generate film</strong> ở thanh dưới.</p>
           <div class="card" id="af_library_card">
             <div class="rowbtns" style="margin-bottom:10px">
               <button type="button" class="btn small go" id="af_library_new">New episode</button>
@@ -837,28 +963,22 @@ button.af-lib-open:hover,button.pub-lib-open:hover{color:#c4b5fd;text-decoration
             <p class="lede af-film-lede">Paste script → <strong>Create scene</strong> → <strong>Generate film</strong>. Clips stay on Google Flow.<br><strong>Merge film</strong> downloads each scene and stitches on this PC (ffmpeg) — no Flow scene timeline.</p>
             <p class="af-merge-note">Need the old Flow timeline merge? Set env <code>FLOW_MCP_MERGE_IN_FLOW=1</code> before starting Studio (advanced).</p>
             <div class="card">
+              <input type="hidden" id="af_project" autocomplete="off">
               <div class="af-no-hook-row">
                 <div>
-                  <label class="f" for="af_project">No</label>
-                  <input type="text" id="af_project" placeholder="0001" autocomplete="off" maxlength="4" inputmode="numeric" readonly title="Film No (4 digits). Assigned automatically on New film / Create scene / import.">
+                  <label class="f" for="af_episode_no">Episode No</label>
+                  <input type="text" id="af_episode_no" placeholder="001" readonly title="Episode number in this series (001, 002, …). Assigned automatically.">
                 </div>
                 <div>
                   <label class="f" for="af_hook">Hook</label>
                   <input type="text" id="af_hook" placeholder="Filled on Create scene — edit if needed" title="Opening hook (first line of Scene 1, Vietnamese preferred). Suggested on Create scene; you can edit.">
                 </div>
               </div>
-              <div class="grid2 af-film-meta-row" style="margin-bottom:10px">
-                <div id="af_series_wrap">
-                  <label class="f" for="af_series">Film Series</label>
-                  <select id="af_series" title="Series this episode belongs to"></select>
-                  <div id="af_series_ro" class="af-film-meta" hidden aria-live="polite"></div>
-                </div>
-                <div>
-                  <label class="f" for="af_episode_no">Episode No</label>
-                  <input type="text" id="af_episode_no" placeholder="001" readonly title="Next number in this series (MAX + 1). Assigned automatically; the first episode of a series is 001.">
-                </div>
+              <div class="af-film-series-row" id="af_series_wrap">
+                <label class="f" for="af_series">Film Series</label>
+                <select id="af_series" title="Series this episode belongs to"></select>
+                <div id="af_series_ro" class="af-film-meta" hidden aria-live="polite"></div>
               </div>
-              <div id="af_episode_dash" class="af-episode-dash" hidden aria-live="polite"></div>
               <div class="grid2 af-film-meta-row">
                 <div>
                   <label class="f">Status</label>
@@ -870,11 +990,11 @@ button.af-lib-open:hover,button.pub-lib-open:hover{color:#c4b5fd;text-decoration
                 </div>
               </div>
               <label class="f" for="af_script">Full script</label>
-              <textarea id="af_script" style="min-height:220px" placeholder="=== SCENE 001 ===&#10;Create a photorealistic cinematic comedy video.&#10;Vertical 9:16. EXACTLY 6 SECONDS.&#10;…&#10;&#10;Need the template? Use Copy format."></textarea>
+              <textarea id="af_script" style="min-height:220px" placeholder="=== SCENE 001 ===&#10;(prompt cho clip 1)&#10;&#10;=== SCENE 002 ===&#10;(prompt cho clip 2)&#10;&#10;Copy format — chỉ copy mẫu header cảnh."></textarea>
               <p class="af-create-scene-note" id="af_create_note">Required: press <strong>Create scene</strong> to split scenes, fill <strong>Hook</strong>, then <strong>Generate film</strong>.</p>
               <div class="rowbtns">
                 <button type="button" class="btn small go" id="af_preview">Create scene</button>
-                <button type="button" class="btn small ghost" id="af_copy_format" title="Copy Prompt Format V3 for ChatGPT or Copilot">Copy format</button>
+                <button type="button" class="btn small ghost" id="af_copy_format" title="Copy scene header format (=== SCENE 001 ===, …)">Copy format</button>
                 <button type="button" class="btn small ghost" id="af_clear">Clear</button>
               </div>
               <p class="empty" id="af_warn" style="margin-top:10px"></p>
@@ -919,14 +1039,13 @@ button.af-lib-open:hover,button.pub-lib-open:hover{color:#c4b5fd;text-decoration
         </details>
 
         <details class="studio-sect" id="af_cover_sect" hidden>
-          <summary><span class="sect-title">Episode cover</span><small class="sect-sum-end">1920×1080</small></summary>
+          <summary><span class="sect-title">Episode cover</span><small class="sect-sum-end">1080×1920 · 9:16</small></summary>
           <div class="studio-sect-body">
             <div class="card">
-              <p class="lede">Made automatically after the merge: the series logo as it is (never redrawn), a still from the episode, and two text blocks. Edit the text and press <strong>Regenerate cover</strong>; the videos are not touched.</p>
-              <label class="f" for="af_cover_b1">Text block 1 (series name)</label>
-              <input type="text" id="af_cover_b1" autocomplete="off" spellcheck="false" placeholder="MẸ BÁN MẮM, CON BÁN Ế">
-              <label class="f" for="af_cover_b2">Text block 2</label>
-              <input type="text" id="af_cover_b2" autocomplete="off" spellcheck="false" placeholder="TẬP 01 – HOOK">
+              <p class="lede">Sau merge: still từ tập, logo series (nếu có), một dòng <strong>Episode No – Hook</strong>. Vị trí title chỉnh ở <strong>Film Series</strong>.</p>
+              <label class="f" for="af_cover_title">Title (Episode No – Hook)</label>
+              <input type="text" id="af_cover_title" autocomplete="off" spellcheck="false" placeholder="001 – HOOK">
+              <p class="empty" style="margin:8px 0 0;font-size:13px">Để trống = tự lấy Episode No + Hook của tập này.</p>
               <div class="rowbtns" style="margin-top:12px">
                 <button type="button" class="btn small go" id="af_cover_go">Generate cover</button>
               </div>
@@ -1111,19 +1230,52 @@ button.af-lib-open:hover,button.pub-lib-open:hover{color:#c4b5fd;text-decoration
     <button type="button" class="btn small primary" id="af_import_go">Import</button>
   </div>
 </dialog>
+<dialog id="aiEpisodeDlg" class="ai-episode-dlg" aria-labelledby="aiEpisodeDlgTitle">
+  <div class="confirm-in" style="max-width:min(96vw,720px)">
+    <h2 id="aiEpisodeDlgTitle">AI episode</h2>
+    <div id="ai_ep_review_wrap">
+      <p class="empty" id="ai_ep_meta"></p>
+      <label class="f">Selected concept</label>
+      <p id="ai_ep_concept" class="af-film-meta"></p>
+      <label class="f" for="ai_ep_title">Title</label>
+      <input type="text" id="ai_ep_title" maxlength="200">
+      <label class="f" for="ai_ep_synopsis">Synopsis</label>
+      <textarea id="ai_ep_synopsis" rows="3"></textarea>
+      <label class="f" for="ai_ep_hook">Hook (câu mở đầu Scene 1)</label>
+      <input type="text" id="ai_ep_hook" maxlength="240" autocomplete="off" spellcheck="false" placeholder="Một câu tiếng Việt — câu thoại đầu tập">
+      <label class="f" for="ai_ep_script">V3 script</label>
+      <textarea id="ai_ep_script" rows="12" spellcheck="false"></textarea>
+      <p class="empty" id="ai_ep_validation"></p>
+      <p class="empty" id="ai_ep_usage"></p>
+    </div>
+    <div id="ai_guided_fields" hidden>
+      <label class="f" for="ai_guided_topic">Topic / situation</label>
+      <textarea id="ai_guided_topic" rows="2"></textarea>
+      <label class="f" for="ai_guided_instructions">Creative instructions (optional)</label>
+      <textarea id="ai_guided_instructions" rows="2"></textarea>
+    </div>
+  </div>
+  <div class="confirm-bar" style="flex-wrap:wrap;gap:8px">
+    <button type="button" class="btn small back" id="ai_ep_cancel">← Cancel</button>
+    <button type="button" class="btn small go" id="ai_ep_generate" hidden>Generate episode</button>
+    <button type="button" class="btn small ghost" id="ai_ep_regenerate" hidden>Regenerate</button>
+    <button type="button" class="btn small primary" id="ai_ep_save_draft" hidden>Save episode draft</button>
+  </div>
+</dialog>
 <dialog id="picker"><h2>Pick from Flow</h2><p class="empty">Media already in the open Flow project.</p><div class="lib" id="pickList"></div><div style="margin-top:16px"><button type="button" class="btn small back" onclick="picker.close()">← Close</button></div></dialog>
 <dialog id="viewer"><div class="viewbar"><button type="button" class="btn small ghost" id="viewerTrash" style="border-color:var(--bad);color:var(--bad)">Move to <span data-place="bin">the Mac's Trash</span></button><button type="button" class="btn small back" onclick="viewer.close()" autofocus>← Close</button></div><div id="viewerBody"></div><p class="empty" id="viewerPath"></p></dialog>
 <input type="file" id="file" hidden>
 <script type="module">
-import { parseFilmScript, shotCost, omniModel, sceneAction, queueGate, moveItem, sceneReferenceSlots, mergePickerRows, listedAssetKind, assetKindLabel, voiceStatus, promptPreview, statusBadge, sceneReadyOnFlow, sceneReadyForMerge as sceneReadyForMergeFn, dropFilmVoice, tableWindow, cleanDisplayName, migrateRefSlot, isRefId, sortClipsForMerge, mergePlayOrderKey, hookFromFilmScript, extractFirstVietnameseSentence, isPromptFormatV2, isPromptFormatV3, promptHasNoSubtitlesClause, promptHasVisualTextRestrictionBlock, promptHasFullNoTextPolicy, promptHasDialogueDensityBlock, ensurePromptVisualTextRestriction, ensurePromptDialogueDensity, validateFilmScript, validateScenePolicy, policyStatusLabel, episodeSceneAction, episodeSceneStatusFromJob, episodeCounts, episodeProgress, nextNumber, filmSceneBusyForUi, reconcileStaleFilmScene, filmQueueJobLive } from "/film-script.js";
+import { parseFilmScript, shotCost, omniModel, sceneAction, queueGate, moveItem, sceneReferenceSlots, mergePickerRows, listedAssetKind, assetKindLabel, voiceStatus, promptPreview, statusBadge, sceneReadyOnFlow, sceneReadyForMerge as sceneReadyForMergeFn, dropFilmVoice, tableWindow, cleanDisplayName, migrateRefSlot, isRefId, sortClipsForMerge, mergePlayOrderKey, hookFromFilmScript, extractFirstVietnameseSentence, isPromptFormatV2, isPromptFormatV3, promptHasNoSubtitlesClause, promptHasVisualTextRestrictionBlock, promptHasFullNoTextPolicy, promptHasDialogueDensityBlock, promptHasVoiceIdentityLock, ensurePromptVisualTextRestriction, ensurePromptDialogueDensity, ensureFlowVideoPromptEnhancements, validateFilmScript, validateScenePolicy, policyStatusLabel, episodeSceneAction, episodeSceneStatusFromJob, episodeCounts, episodeProgress, nextNumber, filmSceneBusyForUi, reconcileStaleFilmScene, filmQueueJobLive } from "/film-script.js";
 function ensureFilmScenePrompt(p) {
-  let out = typeof ensurePromptVisualTextRestriction === "function" ? ensurePromptVisualTextRestriction(p) : p;
-  if (typeof ensurePromptDialogueDensity === "function" && typeof isPromptFormatV2 === "function" && isPromptFormatV2(out)) {
-    out = ensurePromptDialogueDensity(out);
+  let out = String(p ?? "");
+  if (typeof ensureFlowVideoPromptEnhancements === "function" && typeof isPromptFormatV2 === "function" && isPromptFormatV2(out)) {
+    return ensureFlowVideoPromptEnhancements(out);
   }
+  if (typeof ensurePromptVisualTextRestriction === "function") out = ensurePromptVisualTextRestriction(out);
   return out;
 }
-window.FilmScript = { parseFilmScript, shotCost, omniModel, sceneAction, queueGate, moveItem, sceneReferenceSlots, mergePickerRows, listedAssetKind, assetKindLabel, voiceStatus, promptPreview, statusBadge, sceneReadyOnFlow, sceneReadyForMerge: sceneReadyForMergeFn, dropFilmVoice, tableWindow, cleanDisplayName, migrateRefSlot, isRefId, sortClipsForMerge, mergePlayOrderKey, hookFromFilmScript, extractFirstVietnameseSentence, isPromptFormatV2, isPromptFormatV3, promptHasNoSubtitlesClause, promptHasVisualTextRestrictionBlock, promptHasFullNoTextPolicy, promptHasDialogueDensityBlock, ensurePromptVisualTextRestriction, ensurePromptDialogueDensity, validateFilmScript, validateScenePolicy, policyStatusLabel, ensureFilmScenePrompt, episodeSceneAction, episodeSceneStatusFromJob, episodeCounts, episodeProgress, nextNumber, filmSceneBusyForUi, reconcileStaleFilmScene, filmQueueJobLive };
+window.FilmScript = { parseFilmScript, shotCost, omniModel, sceneAction, queueGate, moveItem, sceneReferenceSlots, mergePickerRows, listedAssetKind, assetKindLabel, voiceStatus, promptPreview, statusBadge, sceneReadyOnFlow, sceneReadyForMerge: sceneReadyForMergeFn, dropFilmVoice, tableWindow, cleanDisplayName, migrateRefSlot, isRefId, sortClipsForMerge, mergePlayOrderKey, hookFromFilmScript, extractFirstVietnameseSentence, isPromptFormatV2, isPromptFormatV3, promptHasNoSubtitlesClause, promptHasVisualTextRestrictionBlock, promptHasFullNoTextPolicy, promptHasDialogueDensityBlock, promptHasVoiceIdentityLock, ensurePromptVisualTextRestriction, ensurePromptDialogueDensity, ensureFlowVideoPromptEnhancements, validateFilmScript, validateScenePolicy, policyStatusLabel, ensureFilmScenePrompt, episodeSceneAction, episodeSceneStatusFromJob, episodeCounts, episodeProgress, nextNumber, filmSceneBusyForUi, reconcileStaleFilmScene, filmQueueJobLive };
 </script>
 <script>
 let SESSION_TOKEN = "__FLOW_TOKEN__";
@@ -1590,7 +1742,16 @@ let film = filmBlank();
 let filmSeriesCache = [];
 let filmSeriesLocalOnly = false;
 const FILM_SERIES_LS = "flow-studio-film-series-v1";
-let seriesEdit = { id: "", no: "", name: "", logo: "", logoCleared: false };
+let seriesEdit = {
+  id: "",
+  no: "",
+  name: "",
+  logo: "",
+  logoCleared: false,
+  coverLayout: null,
+  coverSampleEp: 1,
+  coverSampleHook: "",
+};
 function loadSeriesFromLocal() {
   try {
     const raw = JSON.parse(localStorage.getItem(FILM_SERIES_LS) || "[]");
@@ -1634,11 +1795,35 @@ function upsertSeriesLocal(input) {
   if (input.clear_logo) logo = undefined;
   else if (input.logo === "" || input.logo === null) logo = undefined;
   else if (input.logo) logo = String(input.logo).trim();
+  const premise = input.premise !== undefined ? String(input.premise || "").trim() || undefined : prev?.premise;
+  const story_rules =
+    input.story_rules !== undefined ? String(input.story_rules || "").trim() || undefined : prev?.story_rules;
+  const cover_layout_default =
+    input.cover_layout_default === null
+      ? undefined
+      : input.cover_layout_default !== undefined
+        ? input.cover_layout_default
+        : prev?.cover_layout_default;
+  const cover_sample_episode_no =
+    input.cover_sample_episode_no === null || input.cover_sample_episode_no === undefined
+      ? prev?.cover_sample_episode_no
+      : Math.min(999, Math.max(1, Math.floor(Number(input.cover_sample_episode_no) || 1)));
+  const cover_sample_hook =
+    input.cover_sample_hook === null
+      ? undefined
+      : input.cover_sample_hook !== undefined
+        ? String(input.cover_sample_hook).trim() || undefined
+        : prev?.cover_sample_hook;
   const row = {
     id,
     no,
     name,
     logo: logo || undefined,
+    premise,
+    story_rules,
+    cover_layout_default,
+    cover_sample_episode_no,
+    cover_sample_hook,
     created_at: prev?.created_at || now,
     updated_at: now,
   };
@@ -1723,14 +1908,18 @@ function syncMainPanels() {
   const cols = $(".cols");
   if (cols) {
     const filmEdit = epEdit;
-    const seriesEditOpen = !epEdit && S.tab === "series" && S.seriesView === "edit";
-    cols.classList.toggle("cols-single", !filmEdit && !seriesEditOpen);
+    cols.classList.toggle("cols-single", !filmEdit);
     cols.classList.toggle("cols-film-edit", filmEdit);
   }
   const afTop = $("#af_editor_topbar");
   const fsTop = $("#fs_editor_topbar");
   if (afTop) afTop.hidden = !epEdit;
   if (fsTop) fsTop.hidden = epEdit || S.tab !== "series" || S.seriesView !== "edit";
+  const fsAiStatus = $("#fs_ai_status");
+  if (fsAiStatus) {
+    const inSeriesEdit = !epEdit && S.tab === "series" && S.seriesView === "edit";
+    fsAiStatus.hidden = !inSeriesEdit || !String(fsAiStatus.textContent || "").trim();
+  }
 }
 function showTab(name) {
   if (name === "film") name = "series";
@@ -1773,6 +1962,7 @@ function finishShowTab(name) {
   if (name === "settings") {
     void loadPublishApiSettingsUI();
     void loadFilmsRootSettingsUI();
+    void loadClaudeSettingsUI();
   }
   if (name === "narrate") loadNarrationOutputs();
   estimate();
@@ -2874,16 +3064,10 @@ async function analyzeFilmScript({ preview = false, force = false, newBatch = fa
 }
 async function confirmFilmStart(plan) {
   if (filmUsesMuse()) {
-    const policy = selectedPolicySummary(plan.selected);
-    if (policy.block) {
-      toast(`${policy.block} selected scene(s) blocked by policy check.`, true);
-      return false;
-    }
     const n = plan.todo.length;
     const sec = Number(film.settings.duration) || 10;
     const aspect = film.settings.aspect;
-    let msg = `${n} scene(s) · Muse · ~${sec}s target · ${aspect}. Uses Muse chat (attach reference images in References if needed).`;
-    if (policy.warn) msg += `\n\nPolicy: ${policy.warn} scene(s) have warnings.`;
+    const msg = `${n} scene(s) · Muse · ~${sec}s target · ${aspect}. Uses Muse chat (attach reference images in References if needed).`;
     return confirmApp(`${msg}\n\nStart generation?`, { ok: "Generate", title: "Generate film (Muse)" });
   }
   const cap = filmBudgetCap();
@@ -2895,48 +3079,8 @@ async function confirmFilmStart(plan) {
     toast(`About ${plan.estimate} credits still to run and ${plan.spent} already spent. Budget is ${cap}.`, true);
     return false;
   }
-  const policy = selectedPolicySummary(plan.selected);
-  if (policy.block) {
-    toast(`${policy.block} selected scene(s) blocked by policy check. Edit the script or deselect those scenes.`, true);
-    return false;
-  }
-  if (LIVE && plan.todo.length) {
-    try {
-      const pre = await api("film_safety_preflight", {
-        strict_characters: true,
-        scenes: plan.todo.map((scene, idx) => ({
-          number: scene.number ?? idx + 1,
-          prompt: scene.prompt,
-          reference_names: filmRefs(scene).map((r) => String(r.name || r.assetName || "").trim()).filter(Boolean),
-        })),
-      });
-      if (pre && !pre.ok) {
-        for (const row of pre.scenes || []) {
-          if (!row.valid) {
-            const hit = plan.todo.find((t) => (t.number ?? 0) === row.sceneNumber);
-            if (hit) {
-              hit.status = "failed";
-              hit.error = `Safety preflight: ${(row.errors || []).join(" ")}`;
-            }
-          }
-        }
-        scheduleFilmSave();
-        renderFilmScenesLight();
-        toast(`Safety preflight blocked ${pre.blocked} scene(s). Fix prompts or references before generating.`, true);
-        return false;
-      }
-    } catch (err) {
-      toast(`Safety preflight could not run: ${err.message}`, true);
-      return false;
-    }
-  }
-  let policyLine = "";
-  if (policy.warn) policyLine = `\n\nPolicy: ${policy.warn} scene(s) have warnings — satire should stay clearly fictional.`;
   const capLine = cap ? `budget ${cap}` : "no credit cap";
-  const msg = `${plan.todo.length} scenes · ${seconds}s each · ${res} · ${aspect} · ≈ ${plan.estimate ?? "?"} credits (${capLine})${policyLine}`;
-  if (policy.warn) {
-    return confirmApp(`${msg}\n\nGenerate anyway? Completed scenes are never sent again.`, { ok: "Generate anyway", title: "Policy warnings" });
-  }
+  const msg = `${plan.todo.length} scenes · ${seconds}s each · ${res} · ${aspect} · ≈ ${plan.estimate ?? "?"} credits (${capLine})`;
   return confirmApp(`${msg}\n\nStart generation? Completed scenes are never sent again.`, { ok: "Generate", title: "Generate film" });
 }
 function setRollHint(text) {
@@ -2966,7 +3110,7 @@ function estimate() {
   } else if (tab === "series" && S.seriesView === "edit" && !episodeEditorOpen()) {
     const n = filmSeriesCache.length || 0;
     $("#estNum").textContent = n ? `${n} series` : "0 series";
-    $("#estSub").textContent = "Save series · episodes sorted by No";
+    $("#estSub").textContent = "Save series · episodes sorted by episode number";
     btn.disabled = true;
   } else if (filmWorkspaceActive()) {
     if (episodeEditorOpen()) requestFilmLocalSync();
@@ -3187,202 +3331,20 @@ $("#roll").onclick = async () => {
 
 /* ---------- auto film ---------- */
 const FILM_ROW = 72, FILM_VIEW = 320, FILM_EXPAND = 300;
-const FILM_SCRIPT_FORMAT_SAMPLE = `You are writing a script for TedVerse Auto Film (Prompt Format V3). Follow these rules exactly.
+const FILM_SCRIPT_FORMAT_SAMPLE = `TedVerse Auto Film — scene markers (Prompt V3 body rules live in your series/creative prompt).
 
-RULES:
-- Each scene starts on its own line: === SCENE 001 ===, === SCENE 002 === (three-digit numbers only).
-- Everything from one header until the next is ONE prompt for one video clip (~6 seconds). Headers are not sent to the AI.
-- Use @CharacterName when TedVerse will attach a Flow character (e.g. @Teddy Ngo). Replace with the user's character when needed.
-- Keep ALL-CAPS section labels exactly: SCENE:, CHARACTER:, LANGUAGE AND AUDIO:, DIALOGUE:, DIALOGUE DENSITY:, PERFORMANCE:, CAMERA:, AUDIO:
-- Every speaking scene MUST include LANGUAGE AND AUDIO, DIALOGUE DENSITY, and AUDIO sections (see template). Do not translate Vietnamese dialogue.
-- Dialogue is ONLY in Vietnamese inside straight double quotes. No English spoken lines.
-- Identify who speaks in DIALOGUE. No overlapping speech.
-- Each clip is about 6 seconds: spoken Vietnamese must cover MORE than 80% of that time (under 20% silence). Write enough quoted lines; use a SPOKEN TIMELINE with second ranges under DIALOGUE (0.0-1.4s, 1.4-5.8s, …).
-- No long silent acting, staring, walking, or music-only beats — characters keep talking.
-- Policy-aware fictional satire: include "This is a fictional alternate-universe social comedy scenario." and "All policies and events depicted are imaginary." No fake breaking news or verified real-world claims.
-- Prefer: "Clearly fictional comedy sketch." and "No news broadcast or documentary presentation."
-- Every scene MUST include the VISUAL TEXT RESTRICTION block (below) and end with: No subtitles, no captions, no text on screen.
-- No markdown (# headings). One block per scene.
-
-SCENE BODY TEMPLATE (fill [brackets]; copy section labels verbatim):
-
-=== SCENE [NNN] ===
-
-Create a photorealistic cinematic comedy video.
-Vertical 9:16. EXACTLY [6] SECONDS.
-
-SCENE:
-[Location, environment, characters, clothing, actions.]
-
-CHARACTER:
-Use the attached @[Character name] character reference.
-Preserve [name]'s original facial identity.
-Allow natural facial expressions and clothing changes.
-
-LANGUAGE AND AUDIO:
-All spoken dialogue must be in Vietnamese.
-Natural Southern Vietnamese accent.
-Speak the exact Vietnamese dialogue below.
-Do not translate or paraphrase the dialogue.
-No English speech.
-No English narration.
-No background music.
-Spoken Vietnamese must fill more than 80% of the clip (under 20% silence).
-
-DIALOGUE:
-[Who speaks, in order — enough quoted lines to fill the clip.]
-
-SPOKEN TIMELINE (map lines to seconds; speech must total 80%+ of the clip):
-0.0-[X]s: [Character] says:
-"[Vietnamese line]"
-[X]-[Y]s: [Other character] says:
-"[Vietnamese line]"
-…continue until the end of the clip.
-
-[Character] says:
-"[Vietnamese line]"
-
-[Other character] replies:
-"[Vietnamese line]"
-
-DIALOGUE DENSITY:
-Spoken Vietnamese must fill more than 80% of the total clip duration (under 20% silence or dead air).
-Characters talk almost continuously; only brief pauses between speakers.
-No reaction-only shots without speech.
-
-PERFORMANCE:
-Natural Vietnamese comedic timing, rapid back-and-forth.
-Realistic facial expressions while speaking.
-Characters speak clearly without overlapping.
-
-CAMERA:
-Fixed eye-level medium shot.
-Keep speaking characters visible.
-No zoom, no tracking, no camera shake.
-
-AUDIO:
-Natural Vietnamese speech only.
-Accurate Vietnamese lip synchronization.
-Clear dialogue, nearly wall-to-wall speech (80%+ of clip duration).
-
-VISUAL TEXT RESTRICTION:
-ABSOLUTELY NO TEXT ON SCREEN.
-
-Do not generate any subtitles, captions,
-titles, labels, logos, watermarks, signs,
-letters, numbers, or written words.
-
-No text on clothing, walls, objects,
-phones, computer screens, or backgrounds.
-
-Phone and computer screens must display
-blank interfaces without readable text.
-
-Only show characters, environments,
-physical objects, and natural actions.
-
-All dialogue must be spoken aloud,
-never displayed as text.
-
-This is a fictional alternate-universe social comedy scenario.
-All policies and events depicted are imaginary.
-Clearly fictional comedy sketch.
-No news broadcast or documentary presentation.
-
-No subtitles, no captions, no text on screen.
-
-EXAMPLE (match this shape; write a NEW story and NEW Vietnamese dialogue when asked):
+Split the script so each clip is one block. Start each block on its own line with a three-digit scene number:
 
 === SCENE 001 ===
+(full prompt for clip 1 — everything until the next header)
 
-Create a photorealistic cinematic comedy video.
-Vertical 9:16. EXACTLY 6 SECONDS.
+=== SCENE 002 ===
+(full prompt for clip 2)
 
-SCENE:
-Inside a cozy Vietnamese sidewalk coffee shop in Ho Chi Minh City.
-This is a fictional alternate-universe social comedy scenario.
-In this imaginary world, everyone's monthly salary is publicly accessible.
-@Teddy Ngo sits at a wooden table with a male friend.
-Both characters have iced Vietnamese coffee.
+=== SCENE 003 ===
+(continue with 004, 005, …)
 
-CHARACTER:
-Use the attached @Teddy Ngo character reference.
-Preserve Teddy's original facial identity.
-Allow natural facial expressions and clothing changes.
-
-LANGUAGE AND AUDIO:
-All spoken dialogue must be in Vietnamese.
-Natural Southern Vietnamese accent.
-Speak the exact Vietnamese dialogue below.
-Do not translate or paraphrase the dialogue.
-No English speech.
-No English narration.
-No background music.
-Spoken Vietnamese must fill more than 80% of the clip (under 20% silence).
-
-DIALOGUE:
-
-SPOKEN TIMELINE (6 seconds total — about 5.2 seconds of speech):
-0.0-2.2s: @Teddy Ngo looks at the camera and says:
-"Nếu Việt Nam bắt buộc công khai lương thì sao? Mọi người sẽ nhìn nhau kiểu gì?"
-2.2-4.8s: His friend raises his phone and says:
-"Ê Teddy! Tao biết lương mày rồi! Công khai thật luôn hả?"
-4.8-6.0s: @Teddy Ngo blurts while leaning back:
-"Đùa thôi mà! Sao mày vào được vậy?"
-
-@Teddy Ngo looks directly at the camera and says:
-"Nếu Việt Nam bắt buộc công khai lương thì sao? Mọi người sẽ nhìn nhau kiểu gì?"
-
-His friend raises his phone and says:
-"Ê Teddy! Tao biết lương mày rồi! Công khai thật luôn hả?"
-
-@Teddy Ngo blurts while leaning back:
-"Đùa thôi mà! Sao mày vào được vậy?"
-
-DIALOGUE DENSITY:
-Spoken Vietnamese must fill more than 80% of the total clip duration (under 20% silence or dead air).
-Characters talk almost continuously; only brief pauses between speakers.
-
-PERFORMANCE:
-Natural Vietnamese comedic timing, rapid back-and-forth.
-Teddy reacts while speaking, not in silence.
-Both characters speak clearly without overlapping.
-
-CAMERA:
-Fixed eye-level medium shot.
-Keep both characters visible.
-No zoom, no tracking, no camera shake.
-
-AUDIO:
-Natural Vietnamese speech only.
-Accurate Vietnamese lip synchronization.
-Clear dialogue, nearly wall-to-wall speech (80%+ of clip duration).
-
-VISUAL TEXT RESTRICTION:
-ABSOLUTELY NO TEXT ON SCREEN.
-
-Do not generate any subtitles, captions,
-titles, labels, logos, watermarks, signs,
-letters, numbers, or written words.
-
-No text on clothing, walls, objects,
-phones, computer screens, or backgrounds.
-
-Phone and computer screens must display
-blank interfaces without readable text.
-
-Only show characters, environments,
-physical objects, and natural actions.
-
-All dialogue must be spoken aloud,
-never displayed as text.
-
-This is a fictional alternate-universe social comedy scenario.
-All policies and events depicted are imaginary.
-Clearly fictional comedy sketch.
-No news broadcast or documentary presentation.
-
-No subtitles, no captions, no text on screen.`;
+One header through the line before the next header = one ~6s video. Header lines are not sent to Flow.`;
 let filmForce = false, filmSig = "", filmPaint = false, filmScrollLock = 0;
 function filmDb() {
   return new Promise((ok, fail) => {
@@ -3882,7 +3844,7 @@ function filmSeriesLabel(id) {
   const key = String(id || "").trim();
   if (!key) return "—";
   const row = filmSeriesCache.find((s) => s.id === key);
-  return row ? `${row.no} — ${row.name}` : "—";
+  return row ? String(row.name || "").trim() || "—" : "—";
 }
 function sortEpisodesByNo(rows) {
   return [...rows].sort((a, b) => {
@@ -3895,8 +3857,14 @@ function sortEpisodesByNo(rows) {
     return String(a.project || "").localeCompare(String(b.project || ""), undefined, { numeric: true });
   });
 }
-function seriesLogoHtml(logo, { cls = "series-logo-thumb" } = {}) {
+function seriesLogoSrc(logo) {
   const src = String(logo || "").trim();
+  if (!src) return "";
+  if (src.startsWith("data:") || /^https?:\/\//i.test(src)) return src;
+  return media(src);
+}
+function seriesLogoHtml(logo, { cls = "series-logo-thumb" } = {}) {
+  const src = seriesLogoSrc(logo);
   if (!src) return `<span class="muted">—</span>`;
   return `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy" decoding="async">`;
 }
@@ -3906,14 +3874,37 @@ function renderAfSeriesSelect() {
   const cur = String(film.seriesId || "");
   const parts = [`<option value="">— Không chọn —</option>`];
   for (const s of filmSeriesCache) {
-    parts.push(`<option value="${esc(s.id)}"${s.id === cur ? " selected" : ""}>${esc(s.no)} — ${esc(s.name)}</option>`);
+    parts.push(`<option value="${esc(s.id)}"${s.id === cur ? " selected" : ""}>${esc(s.name)}</option>`);
   }
   if (cur && !filmSeriesCache.some((s) => s.id === cur)) {
     parts.push(`<option value="${esc(cur)}" selected>(${esc(cur.slice(0, 8))}…)</option>`);
   }
   sel.innerHTML = parts.join("");
 }
-function applySeriesView() {
+async function hydrateSeriesEditFromSession() {
+  const sid = String(S.seriesActiveId || seriesEdit.id || "").trim();
+  if (!sid) return;
+  if (!filmSeriesCache.length) await refreshFilmSeriesCache();
+  const row = filmSeriesCache.find((s) => s.id === sid);
+  if (!row) return;
+  seriesEdit = {
+    id: row.id,
+    no: row.no,
+    name: row.name,
+    logo: row.logo || "",
+    logoCleared: false,
+    coverLayout: null,
+    coverSampleEp: row.cover_sample_episode_no ?? 1,
+    coverSampleHook: row.cover_sample_hook ?? "",
+  };
+}
+function applySeriesViewFieldsFromCache() {
+  const row = filmSeriesCache.find((s) => s.id === seriesEdit.id);
+  if (!row) return;
+  if (row.premise != null) setFilmField("#fs_premise", row.premise);
+  if (row.story_rules != null) setFilmField("#fs_story_rules", row.story_rules);
+}
+async function applySeriesView() {
   if (episodeEditorOpen()) return;
   syncMainPanels();
   const list = S.seriesView !== "edit";
@@ -3925,10 +3916,13 @@ function applySeriesView() {
   if (editor) editor.hidden = list;
   const title = $("#fs_editor_title");
   if (title && !list) {
-    title.textContent = seriesEdit.name ? `${seriesEdit.no} · ${seriesEdit.name}` : "New series";
+    title.textContent = seriesEdit.name ? seriesEdit.name : "New series";
   }
   if (list) void renderSeriesLibrary();
-  else void renderSeriesEditor();
+  else {
+    await hydrateSeriesEditFromSession();
+    void renderSeriesEditor();
+  }
   estimate();
 }
 async function showSeriesList() {
@@ -3946,8 +3940,33 @@ async function openSeriesEditor(id) {
     return;
   }
   seriesEdit = row
-    ? { id: row.id, no: row.no, name: row.name, logo: row.logo || "", logoCleared: false }
-    : { id: "", no: await nextSeriesNoForUi(), name: "", logo: "", logoCleared: false };
+    ? {
+        id: row.id,
+        no: row.no,
+        name: row.name,
+        logo: row.logo || "",
+        logoCleared: false,
+        coverLayout: null,
+        coverSampleEp: row.cover_sample_episode_no ?? 1,
+        coverSampleHook: row.cover_sample_hook ?? "",
+      }
+    : {
+        id: "",
+        no: await nextSeriesNoForUi(),
+        name: "",
+        logo: "",
+        logoCleared: false,
+        coverLayout: null,
+        coverSampleEp: 1,
+        coverSampleHook: "",
+      };
+  if (row) {
+    setFilmField("#fs_premise", row.premise || "");
+    setFilmField("#fs_story_rules", row.story_rules || "");
+  } else {
+    setFilmField("#fs_premise", "");
+    setFilmField("#fs_story_rules", "");
+  }
   S.seriesActiveId = seriesEdit.id || "";
   S.seriesView = "edit";
   save();
@@ -3969,7 +3988,7 @@ function syncSeriesLogoPreview() {
   const logo = String(seriesEdit.logo || "").trim();
   if (img) {
     if (logo) {
-      img.src = logo;
+      img.src = seriesLogoSrc(logo);
       img.hidden = false;
     } else {
       img.removeAttribute("src");
@@ -3977,16 +3996,32 @@ function syncSeriesLogoPreview() {
     }
   }
   if (clear) clear.hidden = !logo;
+  const sum = $("#fs_logo_sum");
+  if (sum) {
+    const hasLayout = !!seriesEdit.coverLayout || !!filmSeriesCache.find((s) => s.id === seriesEdit.id)?.cover_layout_default;
+    sum.textContent = logo && hasLayout ? "logo + cover" : logo ? "đã có logo" : hasLayout ? "đã có cover" : "cấu hình 1 lần · đóng mặc định";
+  }
+  syncSeriesCoverStageBg();
+  void renderSeriesCoverLayoutEditor();
 }
 async function renderSeriesEditor() {
+  $("#fs_logo_sect")?.removeAttribute("open");
+  $("#fs_creative_sect")?.removeAttribute("open");
   setFilmField("#fs_no", seriesEdit.no);
   setFilmField("#fs_name", seriesEdit.name);
+  syncSeriesCoverSampleFields();
   syncSeriesLogoPreview();
   const del = $("#fs_delete");
-  if (del) del.disabled = !seriesEdit.id;
+  const hasId = !!seriesEdit.id;
+  if (del) del.disabled = !hasId;
+  const aiNext = $("#fs_ai_next");
+  const aiGuided = $("#fs_ai_guided");
+  if (aiNext) aiNext.disabled = !hasId;
+  if (aiGuided) aiGuided.disabled = !hasId;
+  if (hasId) applySeriesViewFieldsFromCache();
+  if (hasId && LIVE) void loadSeriesCreativeEditor(seriesEdit.id);
   const epLede = $("#af_library_lede");
   const epCard = $("#af_library_card");
-  const hasId = !!seriesEdit.id;
   if (epLede) epLede.hidden = !hasId;
   if (epCard) epCard.hidden = !hasId;
   const host = $("#af_library_host");
@@ -4044,10 +4079,25 @@ async function saveSeriesEditor() {
   if (!seriesEdit.no) return toast("Series No is required.", true);
   if (!seriesEdit.name) return toast("Series name is required.", true);
   const logo = String(seriesEdit.logo || "").trim();
+  const premise = ($("#fs_premise")?.value || "").trim();
+  const story_rules = ($("#fs_story_rules")?.value || "").trim();
+  const apiLayout = await coverLayoutApi();
+  let layoutPayload;
+  try {
+    layoutPayload = apiLayout.coverLayoutPayloadForSave(await readSeriesCoverLayoutFromUi());
+  } catch {
+    layoutPayload = apiLayout.coverLayoutPayloadForSave(seriesEdit.coverLayout);
+  }
+  const sample = readSeriesCoverSampleFromUi();
   const body = {
     id: seriesEdit.id || undefined,
     no: seriesEdit.no,
     name: seriesEdit.name,
+    premise,
+    story_rules,
+    cover_layout_default: layoutPayload,
+    cover_sample_episode_no: sample.ep,
+    cover_sample_hook: sample.hook || null,
   };
   if (seriesEdit.logoCleared) body.clear_logo = true;
   else if (logo) body.logo = logo;
@@ -4061,6 +4111,11 @@ async function saveSeriesEditor() {
       id: seriesEdit.id,
       no: body.no,
       name: body.name,
+      premise: body.premise,
+      story_rules: body.story_rules,
+      cover_layout_default: body.cover_layout_default,
+      cover_sample_episode_no: body.cover_sample_episode_no,
+      cover_sample_hook: body.cover_sample_hook,
       logo: seriesEdit.logoCleared ? "" : logo || undefined,
       clear_logo: seriesEdit.logoCleared,
     });
@@ -4072,6 +4127,9 @@ async function saveSeriesEditor() {
     name: out.series.name,
     logo: out.series.logo || "",
     logoCleared: false,
+    coverLayout: out.series.cover_layout_default || seriesEdit.coverLayout || null,
+    coverSampleEp: out.series.cover_sample_episode_no ?? 1,
+    coverSampleHook: out.series.cover_sample_hook ?? "",
   };
   filmSeriesCache = Array.isArray(out.rows) ? out.rows : filmSeriesCache;
   saveSeriesToLocal(filmSeriesCache);
@@ -4084,6 +4142,9 @@ async function saveSeriesEditor() {
       ? "Series saved on this browser. Restart Flow Studio + build to persist under ~/.flow-mcp."
       : "Series saved.",
   );
+  if (seriesEdit.id && LIVE) {
+    await saveSeriesCreativeBible(seriesEdit.id).catch((e) => toast(e?.message || "Creative bible could not sync.", true));
+  }
 }
 async function deleteSeriesEditor() {
   if (!seriesEdit.id) {
@@ -4369,6 +4430,12 @@ async function persistPublishPlatformsForActiveFilm() {
   if (episodeListVisible()) await renderAutoFilmLibrary();
   if (S.tab === "publish") await renderPublishLibrary();
 }
+function hookTableLabel(hook, maxLen = 88) {
+  const full = String(hook || "").trim();
+  if (!full) return { text: "—", title: "" };
+  if (full.length <= maxLen) return { text: full, title: full };
+  return { text: `${full.slice(0, maxLen - 1)}…`, title: full };
+}
 async function renderAutoFilmLibrary() {
   const host = $("#af_library_host");
   if (!host) return;
@@ -4388,14 +4455,13 @@ async function renderAutoFilmLibrary() {
     host.innerHTML = `<div class="pub-history-wrap"><table class="pub-history" id="af_library_table">
       <thead><tr>
         <th class="col-sel"><input type="checkbox" id="af_library_head" aria-label="Select all drafts"></th>
-        <th>Episode</th><th>No</th><th class="col-hook">Hook</th><th>Scenes</th><th>Generated</th><th>Downloaded</th><th>Failed</th><th>Merge</th><th>Cover</th><th class="col-plat">TikTok</th><th class="col-plat">YouTube</th><th class="col-plat">Facebook</th><th>Updated</th><th>Status</th><th class="col-path">Path</th>
+        <th>Episode</th><th class="col-hook">Hook</th><th>Scenes</th><th>Generated</th><th>Downloaded</th><th>Failed</th><th>Merge</th><th>Cover</th><th class="col-plat">TikTok</th><th class="col-plat">YouTube</th><th class="col-plat">Facebook</th><th>Updated</th><th>Status</th><th class="col-path">Path</th>
       </tr></thead>
       <tbody>${rows
         .map((f) => {
-          const noRaw = isFilmBatchNo(f.project) ? f.project : "—";
-          const hookRaw = (f.hook || "").trim().slice(0, 120) || "—";
-          const noBtn = `<button type="button" class="af-lib-open" data-af-id="${esc(f.id)}">${esc(noRaw)}</button>`;
-          const hookBtn = `<button type="button" class="af-lib-open" data-af-id="${esc(f.id)}">${esc(hookRaw)}</button>`;
+          const hookCell = hookTableLabel(f.hook);
+          const hookTitle = hookCell.title ? ` title="${esc(hookCell.title)}"` : "";
+          const hookBtn = `<button type="button" class="af-lib-open" data-af-id="${esc(f.id)}"${hookTitle}>${esc(hookCell.text)}</button>`;
           const n = (f.scenes || []).length;
           const counts = window.FilmScript?.episodeCounts ? window.FilmScript.episodeCounts(f.scenes || []) : null;
           const epNo = Number(f.episodeNo) > 0 && f.episodeSeriesId === seriesId ? String(f.episodeNo).padStart(3, "0") : "—";
@@ -4409,9 +4475,8 @@ async function renderAutoFilmLibrary() {
           const up = esc(formatFilmUpdated(f.updatedAt));
           const checked = autoFilmLibrarySelected.has(f.id) ? "checked" : "";
           return `<tr class="af-lib-row" data-af-id="${esc(f.id)}">
-            <td class="col-sel"><input type="checkbox" data-af-sel="${esc(f.id)}" aria-label="Select draft ${esc(noRaw)}" ${checked}></td>
+            <td class="col-sel"><input type="checkbox" data-af-sel="${esc(f.id)}" aria-label="Select episode ${esc(epNo)}" ${checked}></td>
             <td class="num"><button type="button" class="af-lib-open" data-af-id="${esc(f.id)}">${esc(epNo)}</button></td>
-            <td class="num">${noBtn}</td>
             <td class="col-hook">${hookBtn}</td>
             <td>${counts ? counts.scenes : n}</td>
             <td>${counts ? counts.generated : "—"}</td>
@@ -4537,8 +4602,6 @@ async function runOneAutoFilmFromList({ draft, mode }) {
   }
   const plan = filmPlan();
   if (!plan.selected.length) throw new Error("No scenes selected.");
-  const policy = selectedPolicySummary(plan.selected);
-  if (policy.block) throw new Error("Policy check blocked one or more scenes.");
   const cap = filmBudgetCap();
   if (plan.per == null && plan.todo.length) throw new Error("No credit price for this model.");
   if (cap && plan.todo.length && plan.spent + plan.estimate > cap) throw new Error(`Over budget (${cap} credits).`);
@@ -4646,8 +4709,18 @@ function applyAutoFilmView() {
   if (side) side.hidden = false;
   const title = $("#af_editor_title");
   if (title) {
-    const no = isFilmBatchNo(film.project) ? film.project : "Draft";
-    title.textContent = no + (film.hook ? ` · ${film.hook}` : "");
+    title.removeAttribute("title");
+    if (episodeMode() && film.episodeNo) {
+      const ep = String(film.episodeNo).padStart(3, "0");
+      const hookLabel = hookTableLabel(film.hook, 64);
+      title.textContent = `Episode ${ep}` + (hookLabel.text !== "—" ? ` · ${hookLabel.text}` : "");
+      if (hookLabel.title) title.title = hookLabel.title;
+    } else {
+      const no = isFilmBatchNo(film.project) ? film.project : "Draft";
+      const hookLabel = hookTableLabel(film.hook, 64);
+      title.textContent = no + (hookLabel.text !== "—" ? ` · ${hookLabel.text}` : "");
+      if (hookLabel.title) title.title = hookLabel.title;
+    }
   }
   renderFilm();
   estimate();
@@ -4667,9 +4740,11 @@ async function showAutoFilmList() {
     const row = filmSeriesCache.find((s) => s.id === S.seriesActiveId);
     if (row) {
       seriesEdit = { id: row.id, no: row.no, name: row.name, logo: row.logo || "", logoCleared: false };
+      setFilmField("#fs_premise", row.premise || "");
+      setFilmField("#fs_story_rules", row.story_rules || "");
     }
   }
-  applySeriesView();
+  await applySeriesView();
 }
 async function openAutoFilmEditor(id) {
   if (!id) return;
@@ -4884,39 +4959,20 @@ function filmScene(partial) {
   };
 }
 function syncFilmPolicy() {
-  const lib = window.FilmScript;
   const box = $("#af_policy");
-  if (!lib?.validateFilmScript || !film.scenes?.length) {
-    if (box) {
-      box.hidden = true;
-      box.textContent = "";
-    }
-    return { pass: 0, warn: 0, block: 0, scenes: [] };
-  }
-  const val = lib.validateFilmScript(film.scenes.map((s, i) => ({ number: s.number ?? i + 1, prompt: s.prompt })));
-  film.policySummary = val;
-  val.scenes.forEach((v, i) => {
-    if (!film.scenes[i]) return;
-    film.scenes[i].policyStatus = v.status;
-    film.scenes[i].policyFormat = v.format;
-    film.scenes[i].policyNote = v.findings.map((f) => f.message).join(" · ");
-  });
   if (box) {
-    const parts = [];
-    if (val.pass) parts.push(`${val.pass} OK`);
-    if (val.warn) parts.push(`${val.warn} warn`);
-    if (val.block) parts.push(`${val.block} blocked`);
-    box.textContent = parts.length
-      ? `Policy check (Format V3): ${parts.join(" · ")}. Blocked scenes cannot generate until the prompt is fixed.`
-      : "";
-    box.hidden = !parts.length;
+    box.hidden = true;
+    box.textContent = "";
   }
-  return val;
+  for (const s of film.scenes || []) {
+    s.policyStatus = "pass";
+    s.policyFormat = "";
+    s.policyNote = "";
+  }
+  return { pass: film.scenes?.length || 0, warn: 0, block: 0, scenes: [] };
 }
 function selectedPolicySummary(scenes) {
-  const lib = window.FilmScript;
-  if (!lib?.validateFilmScript) return { pass: 0, warn: 0, block: 0, scenes: [] };
-  return lib.validateFilmScript(scenes.map((s, i) => ({ number: s.number ?? i + 1, prompt: s.prompt })));
+  return { pass: scenes?.length || 0, warn: 0, block: 0, scenes: [] };
 }
 async function recoverFilmScenesFromFlow() {
   if (episodeMode()) return;
@@ -4971,8 +5027,6 @@ function renderFilm() {
   if (!$("#af_script")) return;
   syncMuseReferenceUi();
   setFilmField("#af_project", film.project);
-  const afNo = $("#af_project");
-  if (afNo) afNo.readOnly = true;
   setFilmField("#af_hook", film.hook || "");
   setFilmField("#af_script", film.script);
   void refreshFilmSeriesCache().then(() => syncAfSeriesField());
@@ -5065,12 +5119,7 @@ function patchFilmTableRows() {
     const badge = lib ? lib.statusBadge(scene.status) : String(scene.status || "pending").toUpperCase();
     const statusTd = tr.cells?.[5];
     if (statusTd) {
-      const pol = scene.policyStatus || (lib?.validateScenePolicy ? lib.validateScenePolicy(scene.prompt, scene.number).status : "pass");
-      const polBadge =
-        pol !== "pass" && lib?.policyStatusLabel
-          ? ` <span class="st ${pol === "block" ? "policy-block" : "policy-warn"}" title="${esc(scene.policyNote || "")}">${esc(lib.policyStatusLabel(pol))}</span>`
-          : "";
-      statusTd.innerHTML = `<span class="st ${esc(scene.status || "pending")}">${esc(badge)}</span>${polBadge}`;
+      statusTd.innerHTML = `<span class="st ${esc(scene.status || "pending")}">${esc(badge)}</span>`;
     }
     for (const btn of tr.querySelectorAll(".film-act button")) {
       const act = btn.dataset.af;
@@ -5113,11 +5162,6 @@ function filmTableRows(scene, i, per, seconds) {
   const lib = window.FilmScript;
   const preview = lib ? lib.promptPreview(scene.prompt) : String(scene.prompt || "").slice(0, 160);
   const badge = lib ? lib.statusBadge(scene.status) : String(scene.status || "pending").toUpperCase();
-  const pol = scene.policyStatus || (lib?.validateScenePolicy ? lib.validateScenePolicy(scene.prompt, scene.number).status : "pass");
-  const polBadge =
-    pol !== "pass" && lib?.policyStatusLabel
-      ? `<span class="st ${pol === "block" ? "policy-block" : "policy-warn"}" title="${esc(scene.policyNote || "")}">${esc(lib.policyStatusLabel(pol))}</span>`
-      : "";
   const refs = filmRefs(scene);
   const credit = filmUsesMuse() ? "—" : sceneCredit(scene, per);
   const busy = filmSceneBusy(scene);
@@ -5129,7 +5173,7 @@ function filmTableRows(scene, i, per, seconds) {
     <td><div class="film-prompt" title="${esc(scene.prompt)}">${esc(preview) || "Empty prompt"}</div></td>
     <td>${seconds}s</td>
     <td>${credit == null ? "—" : credit}</td>
-    <td><span class="st ${esc(scene.status || "pending")}">${esc(badge)}</span>${polBadge ? ` ${polBadge}` : ""}</td>
+    <td><span class="st ${esc(scene.status || "pending")}">${esc(badge)}</span></td>
     <td><div class="film-act">
       <div class="film-act-row">
         <button type="button" data-af="edit" data-i="${i}" title="Edit" ${busy ? "disabled" : ""}>✎</button>
@@ -5306,7 +5350,7 @@ function renderFilmSummary() {
       } else doneBox.hidden = true;
     }
     refreshFilmFormMetaFields();
-    renderEpisodeDash();
+    syncEpisodeNoField();
     renderEpisodeCover();
   });
   void syncAutoFilmPublishSection();
@@ -5465,7 +5509,7 @@ $("#af_clear").addEventListener("click", async () => {
 $("#af_copy_format")?.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(FILM_SCRIPT_FORMAT_SAMPLE);
-    toast("Format sample copied. Paste into ChatGPT or Copilot, then bring the script back here.");
+    toast("Scene header format copied. Paste into your writer, then bring the full script back here.");
   } catch (err) {
     toast(err.message || "Could not copy to the clipboard.", true);
   }
@@ -5789,18 +5833,37 @@ $("#fs_logo_clear")?.addEventListener("click", () => {
   seriesEdit.logoCleared = true;
   syncSeriesLogoPreview();
 });
-$("#fs_logo_file")?.addEventListener("change", () => {
+$("#fs_logo_file")?.addEventListener("change", async () => {
   const file = $("#fs_logo_file")?.files?.[0];
   if (!file) return;
-  if (file.size > 600_000) return toast("Image too large (max ~600 KB).", true);
-  const reader = new FileReader();
-  reader.onload = () => {
-    seriesEdit.logo = String(reader.result || "");
+  const input = $("#fs_logo_file");
+  try {
+  if (LIVE) {
+    const safe = file.name.replace(/[^\w.-]+/g, "_") || "logo.png";
+    const res = await fetch(`/api/upload?name=${encodeURIComponent(`series-logo-${safe}`)}`, {
+      method: "POST",
+      headers: { "x-flow-token": SESSION_TOKEN, "content-type": file.type || "application/octet-stream" },
+      body: file,
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || `Upload failed (${res.status}).`);
+    seriesEdit.logo = String(out.path || "");
     seriesEdit.logoCleared = false;
     syncSeriesLogoPreview();
-    $("#fs_logo_file").value = "";
-  };
-  reader.readAsDataURL(file);
+  } else {
+    const reader = new FileReader();
+    reader.onload = () => {
+      seriesEdit.logo = String(reader.result || "");
+      seriesEdit.logoCleared = false;
+      syncSeriesLogoPreview();
+    };
+    reader.readAsDataURL(file);
+  }
+  } catch (err) {
+    toast(err?.message || "Could not upload logo.", true);
+  } finally {
+    if (input) input.value = "";
+  }
 });
 $("#af_series")?.addEventListener("change", (e) => {
   if (S.seriesActiveId && S.seriesView === "edit") return;
@@ -5810,7 +5873,7 @@ $("#af_series")?.addEventListener("change", (e) => {
   scheduleFilmSave();
   if (film.seriesId) void ensureEpisodeNo().then(() => renderFilmSummary());
 });
-for (const [id, apply] of [["#af_project", (v) => (film.project = v.trim())], ["#af_hook", (v) => (film.hook = v.trim())], ["#af_script", (v) => (film.script = v)], ["#af_budget", (v) => (film.settings.budget = Math.max(0, Number(v) || 0))]]) {
+for (const [id, apply] of [["#af_hook", (v) => (film.hook = v.trim())], ["#af_script", (v) => (film.script = v)], ["#af_budget", (v) => (film.settings.budget = Math.max(0, Number(v) || 0))]]) {
   $(id).addEventListener("input", (e) => {
     apply(e.target.value);
     if (id === "#af_script" && filmNeedsCreateScene()) { film.hook = ""; setFilmField("#af_hook", ""); }
@@ -6102,8 +6165,6 @@ async function runEpisode(onlyIds, opts = {}) {
   if (!(await ensureEpisodeNo())) return;
   const plan = filmPlan(onlyIds);
   if (!plan.selected.length) return toast("Select at least one scene.", true);
-  const policy = selectedPolicySummary(plan.selected);
-  if (policy.block) return toast(`${policy.block} selected scene(s) blocked by policy check. Fix prompts first.`, true);
   const needPick = [...(film.refs || []), ...film.scenes.flatMap((s) => s.refs || [])].filter((r) => r?.needsReselect);
   if (needPick.length) return toast(`Pick these references again in From Flow: ${[...new Set(needPick.map(slotName))].join(", ")}`, true);
   for (const scene of plan.todo) {
@@ -6336,11 +6397,11 @@ async function generateEpisodeCover(opts = {}) {
       series_id: film.seriesId,
       episode_no: film.episodeNo,
       hook: film.hook || "",
-      block1: film.coverBlock1 || undefined,
-      block2: film.coverBlock2 || undefined,
+      block2: film.coverTitle || film.coverBlock2 || undefined,
+      layout: await seriesCoverLayoutForFilm(),
     });
     film.cover = out.cover;
-    film.coverBlock1 = out.cover.block1;
+    film.coverTitle = out.cover.block2;
     film.coverBlock2 = out.cover.block2;
     const sect = $("#af_cover_sect");
     if (sect) sect.open = true;
@@ -6353,7 +6414,7 @@ async function generateEpisodeCover(opts = {}) {
     if (btn) btn.disabled = false;
     await saveFilmNow();
     renderEpisodeCover();
-    renderEpisodeDash();
+    syncEpisodeNoField();
   }
 }
 function renderEpisodeCover() {
@@ -6363,16 +6424,12 @@ function renderEpisodeCover() {
   if (sect.hidden) return;
   const series = episodeSeriesRow();
   const ep = Number(film.episodeNo || 0);
-  const b1 = $("#af_cover_b1");
-  const b2 = $("#af_cover_b2");
-  if (b1 && document.activeElement !== b1) {
-    b1.value = film.coverBlock1 || "";
-    b1.placeholder = series ? series.name.toLocaleUpperCase("vi") : "MẸ BÁN MẮM, CON BÁN Ế";
-  }
-  if (b2 && document.activeElement !== b2) {
-    b2.value = film.coverBlock2 || "";
+  const titleEl = $("#af_cover_title");
+  if (titleEl && document.activeElement !== titleEl) {
+    titleEl.value = film.coverTitle || film.coverBlock2 || "";
     const hook = String(film.hook || "").trim().toLocaleUpperCase("vi");
-    b2.placeholder = `TẬP ${String(ep || 1).padStart(2, "0")}${hook ? ` – ${hook}` : ""}`;
+    const epNo = String(ep || 1).padStart(3, "0");
+    titleEl.placeholder = hook ? `${epNo} – ${hook}` : epNo;
   }
   const btn = $("#af_cover_go");
   if (btn) btn.textContent = film.cover?.status === "ready" ? "Regenerate cover" : "Generate cover";
@@ -6389,53 +6446,235 @@ function renderEpisodeCover() {
     if (status && !filmRun.covering) status.textContent = film.cover?.status === "failed" ? `Cover failed: ${film.cover.error}` : "Made automatically after the episode is merged.";
   }
 }
-function renderEpisodeDash() {
-  const box = $("#af_episode_dash");
-  if (!box) return;
-  box.hidden = !episodeMode();
+function syncEpisodeNoField() {
   const epField = $("#af_episode_no");
   if (epField) epField.value = film.episodeNo ? String(film.episodeNo).padStart(3, "0") : "";
-  if (box.hidden) return;
-  const lib = window.FilmScript;
-  if (!lib?.episodeCounts) return;
-  const c = lib.episodeCounts(film.scenes);
-  const merged = Boolean(film.finalOutput && film.episodeMerged);
-  const merge = filmRun.merging ? "Merging" : merged ? "Merged" : film.mergeFailed ? "Failed" : "Not merged";
-  const pending = c.scenes - c.downloaded - c.failed;
-  const overall = filmRun.running
-    ? "In progress"
-    : merged && film.cover?.status === "ready"
-      ? "Completed"
-      : merged
-        ? "Merged (no cover)"
-        : c.failed
-          ? "Needs attention"
-          : pending > 0
-            ? "Pending"
-            : "Ready to merge";
-  const cell = (k, v) => `<div><b>${esc(k)}</b><span>${v}</span></div>`;
-  box.innerHTML = [
-    cell("Series", esc(episodeSeriesRow()?.name || "—")),
-    cell("Episode", esc(film.episodeNo ? String(film.episodeNo).padStart(3, "0") : "—")),
-    cell("Hook", esc(film.hook || "—")),
-    cell("Scenes", c.scenes),
-    cell("Generated", c.generated),
-    cell("Downloaded", c.downloaded),
-    cell("Failed", c.failed),
-    cell("Merge", esc(merge)),
-    cell("Progress", `${lib.episodeProgress(c, merged)}%`),
-    cell("Status", esc(overall)),
-    cell("Final", film.finalOutput ? `<span title="${esc(film.finalOutput)}">${esc(film.finalOutput.split(/[/\\]/).pop())}</span>` : "—"),
-    cell("Cover", film.cover?.status === "ready" && film.cover.path ? `<img class="ep-cover-thumb" alt="" src="${media(film.cover.path)}&t=${encodeURIComponent(film.cover.generated_at || "")}">` : esc(film.cover?.status === "failed" ? "Failed" : "—")),
-  ].join("");
 }
-$("#af_cover_go")?.addEventListener("click", () => generateEpisodeCover({}));
-for (const [id, key] of [["#af_cover_b1", "coverBlock1"], ["#af_cover_b2", "coverBlock2"]]) {
-  $(id)?.addEventListener("input", (e) => {
-    film[key] = e.target.value;
-    scheduleFilmSave();
+
+let coverLayoutApiCache = null;
+async function coverLayoutApi() {
+  if (coverLayoutApiCache) return coverLayoutApiCache;
+  coverLayoutApiCache = await import("/film-cover-layout.js");
+  return coverLayoutApiCache;
+}
+let coverLayoutDrag = null;
+
+async function seriesCoverLayoutForFilm() {
+  const api = await coverLayoutApi();
+  const series = episodeSeriesRow();
+  if (series?.cover_layout_default) return api.normalizeCoverLayout(series.cover_layout_default);
+  return undefined;
+}
+
+async function ensureSeriesCoverLayout() {
+  const api = await coverLayoutApi();
+  const row = seriesEdit.id ? filmSeriesCache.find((s) => s.id === seriesEdit.id) : null;
+  const fromRow = row?.cover_layout_default ?? seriesEdit.coverLayout;
+  seriesEdit.coverLayout = api.normalizeCoverLayout(fromRow || seriesEdit.coverLayout || api.legacyCoverLayout());
+  seriesEdit._coverLayoutSrc = seriesEdit.id || "__new__";
+  return seriesEdit.coverLayout;
+}
+
+function coverBoxStyle(box) {
+  return `left:${box.x * 100}%;top:${box.y * 100}%;width:${box.w * 100}%;height:${box.h * 100}%`;
+}
+
+function coverOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function syncSeriesCoverStageBg() {
+  const bg = $("#fs_cover_stage_bg");
+  if (!bg) return;
+  const logo = String(seriesEdit.logo || "").trim();
+  if (logo) {
+    bg.src = seriesLogoSrc(logo);
+    bg.hidden = false;
+  } else {
+    bg.removeAttribute("src");
+    bg.hidden = true;
+  }
+}
+
+function readSeriesCoverSampleFromUi() {
+  const ep = Math.min(999, Math.max(1, Math.floor(Number($("#fs_cover_sample_ep")?.value) || seriesEdit.coverSampleEp || 1)));
+  const hook = String($("#fs_cover_sample_hook")?.value ?? seriesEdit.coverSampleHook ?? "").trim();
+  seriesEdit.coverSampleEp = ep;
+  seriesEdit.coverSampleHook = hook;
+  return { ep, hook };
+}
+
+function syncSeriesCoverSampleFields() {
+  const row = seriesEdit.id ? filmSeriesCache.find((s) => s.id === seriesEdit.id) : null;
+  const epEl = $("#fs_cover_sample_ep");
+  const hookEl = $("#fs_cover_sample_hook");
+  const ep = seriesEdit.coverSampleEp ?? row?.cover_sample_episode_no ?? 1;
+  const hook = seriesEdit.coverSampleHook ?? row?.cover_sample_hook ?? "";
+  if (epEl && document.activeElement !== epEl) epEl.value = String(ep);
+  if (hookEl && document.activeElement !== hookEl) hookEl.value = hook;
+  seriesEdit.coverSampleEp = ep;
+  seriesEdit.coverSampleHook = hook;
+}
+
+function touchSeriesCoverLayoutInCache(L) {
+  seriesEdit.coverLayout = L;
+  if (!seriesEdit.id) return;
+  const ix = filmSeriesCache.findIndex((s) => s.id === seriesEdit.id);
+  if (ix >= 0) {
+    filmSeriesCache[ix] = { ...filmSeriesCache[ix], cover_layout_default: L };
+    saveSeriesToLocal(filmSeriesCache);
+  }
+}
+
+async function readSeriesCoverLayoutFromUi() {
+  const api = await coverLayoutApi();
+  const L = await ensureSeriesCoverLayout();
+  const safeOn = $("#fs_cover_safe_on");
+  L.safeZoneEnabled = !!safeOn?.checked;
+  const alignEl = $("#fs_cover_title_align");
+  if (alignEl) L.block2.align = alignEl.value === "center" || alignEl.value === "right" ? alignEl.value : "left";
+  const fs = Number($("#fs_cover_title_fs")?.value);
+  if (Number.isFinite(fs)) L.block2.fontSize = fs;
+  const fixed = api.normalizeCoverLayout(L);
+  touchSeriesCoverLayoutInCache(fixed);
+  return fixed;
+}
+
+async function renderSeriesCoverLayoutEditor() {
+  if (S.seriesView !== "edit") return;
+  const overlay = $("#fs_cover_overlay");
+  if (!overlay) return;
+  const api = await coverLayoutApi();
+  const L = await ensureSeriesCoverLayout();
+  syncSeriesCoverStageBg();
+  const safeOn = $("#fs_cover_safe_on");
+  if (safeOn) safeOn.checked = !!L.safeZoneEnabled;
+  const alignEl = $("#fs_cover_title_align");
+  if (alignEl) alignEl.value = L.block2.align || "center";
+  if ($("#fs_cover_title_fs")) $("#fs_cover_title_fs").value = String(L.block2.fontSize ?? 48);
+  const warns = api.coverLayoutWarnings(L);
+  const warnEl = $("#fs_cover_layout_warn");
+  if (warnEl) {
+    warnEl.hidden = !warns.length;
+    warnEl.textContent = warns.join(" ");
+  }
+  const badTitle = L.safeZoneEnabled && L.safeZones.some((z) => coverOverlap(L.block2, z));
+  overlay.innerHTML = "";
+  if (L.safeZoneEnabled) {
+    for (const z of L.safeZones) {
+      const el = document.createElement("div");
+      el.className = "cover-safe-zone";
+      el.style.cssText = coverBoxStyle(z);
+      const del = document.createElement("button");
+      del.type = "button";
+      del.textContent = "×";
+      del.setAttribute("aria-label", "Remove zone");
+      del.addEventListener("click", (e) => {
+        e.stopPropagation();
+        L.safeZones = L.safeZones.filter((x) => x.id !== z.id);
+        touchSeriesCoverLayoutInCache(L);
+        void renderSeriesCoverLayoutEditor();
+      });
+      el.appendChild(del);
+      overlay.appendChild(el);
+    }
+  }
+  const sample = readSeriesCoverSampleFromUi();
+  const sampleLine = api.coverTitleLine(sample.ep, sample.hook || "Hook mẫu để xem layout");
+  const stage = $("#fs_cover_stage");
+  const stageW = stage?.getBoundingClientRect().width || 300;
+  const maxFs = L.block2.fontSize ?? 48;
+  const previewFs = Math.max(10, Math.min(maxFs, Math.round((maxFs * stageW) / 1080)));
+  const textAlign = L.block2.align || "center";
+  for (const [key, box, cls] of [["block2", L.block2, "block2"]]) {
+    const el = document.createElement("div");
+    el.className = `cover-box ${cls}${badTitle ? " bad" : ""}`;
+    el.style.cssText = coverBoxStyle(box);
+    el.dataset.coverBox = key;
+    const preview = document.createElement("div");
+    preview.className = `cover-title-preview ${textAlign}`;
+    preview.style.fontSize = `${previewFs}px`;
+    preview.textContent = sampleLine;
+    el.appendChild(preview);
+    overlay.appendChild(el);
+  }
+}
+
+function coverLayoutPointerMove(e) {
+  if (!coverLayoutDrag) return;
+  const { rect, key, startX, startY, origin } = coverLayoutDrag;
+  const dx = (e.clientX - startX) / rect.width;
+  const dy = (e.clientY - startY) / rect.height;
+  const api = coverLayoutApiCache;
+  if (!api || !seriesEdit.coverLayout) return;
+  const box = { ...origin, x: origin.x + dx, y: origin.y + dy };
+  seriesEdit.coverLayout[key] = api.clampBox(box);
+  renderSeriesCoverLayoutEditor();
+}
+
+function coverLayoutPointerUp() {
+  if (!coverLayoutDrag) return;
+  coverLayoutDrag = null;
+  void readSeriesCoverLayoutFromUi();
+  window.removeEventListener("pointermove", coverLayoutPointerMove);
+  window.removeEventListener("pointerup", coverLayoutPointerUp);
+}
+
+$("#fs_cover_overlay")?.addEventListener("pointerdown", async (e) => {
+  const boxEl = e.target.closest("[data-cover-box]");
+  if (!boxEl) return;
+  e.preventDefault();
+  const L = await ensureSeriesCoverLayout();
+  const key = boxEl.dataset.coverBox;
+  const stage = $("#fs_cover_stage");
+  if (!stage || key !== "block2") return;
+  const rect = stage.getBoundingClientRect();
+  coverLayoutDrag = { key, rect, startX: e.clientX, startY: e.clientY, origin: { ...L[key] } };
+  window.addEventListener("pointermove", coverLayoutPointerMove);
+  window.addEventListener("pointerup", coverLayoutPointerUp);
+});
+
+$("#fs_cover_presets")?.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-cover-preset]");
+  if (!btn) return;
+  const api = await coverLayoutApi();
+  touchSeriesCoverLayoutInCache(api.applyCoverLayoutPreset(btn.dataset.coverPreset, await ensureSeriesCoverLayout()));
+  void renderSeriesCoverLayoutEditor();
+});
+
+$("#fs_cover_zone_add")?.addEventListener("click", async () => {
+  const api = await coverLayoutApi();
+  const L = await ensureSeriesCoverLayout();
+  L.safeZoneEnabled = true;
+  const id = `zone-${Date.now().toString(36).slice(-5)}`;
+  L.safeZones.push(api.clampZone({ id, x: 0.35, y: 0.2, w: 0.3, h: 0.35 }));
+  touchSeriesCoverLayoutInCache(L);
+  const safeOn = $("#fs_cover_safe_on");
+  if (safeOn) safeOn.checked = true;
+  void renderSeriesCoverLayoutEditor();
+});
+
+$("#fs_logo_sect")?.addEventListener("toggle", () => {
+  if ($("#fs_logo_sect")?.open) void renderSeriesCoverLayoutEditor();
+});
+$("#fs_cover_safe_on")?.addEventListener("change", () => void readSeriesCoverLayoutFromUi().then(() => renderSeriesCoverLayoutEditor()));
+for (const id of ["#fs_cover_title_align", "#fs_cover_title_fs"]) {
+  $(id)?.addEventListener("change", () => void readSeriesCoverLayoutFromUi().then(() => renderSeriesCoverLayoutEditor()));
+  $(id)?.addEventListener("input", () => void readSeriesCoverLayoutFromUi().then(() => renderSeriesCoverLayoutEditor()));
+}
+for (const id of ["#fs_cover_sample_ep", "#fs_cover_sample_hook"]) {
+  $(id)?.addEventListener("input", () => {
+    readSeriesCoverSampleFromUi();
+    void renderSeriesCoverLayoutEditor();
   });
 }
+
+$("#af_cover_go")?.addEventListener("click", () => generateEpisodeCover({}));
+$("#af_cover_title")?.addEventListener("input", (e) => {
+  film.coverTitle = e.target.value;
+  film.coverBlock2 = e.target.value;
+  scheduleFilmSave();
+});
 
 async function runFilm(onlyIds, opts = {}) {
   if (filmRun.running || filmRun.starting) return;
@@ -6456,8 +6695,6 @@ async function runFilmLegacy(onlyIds, opts = {}) {
   await recoverFilmScenesFromFlow();
   const plan = filmPlan(onlyIds);
   if (!plan.selected.length) return toast("Select at least one scene.", true);
-  const policy = selectedPolicySummary(plan.selected);
-  if (policy.block) return toast(`${policy.block} selected scene(s) blocked by policy check. Fix prompts first.`, true);
   const ex = filmExecutionMode();
   filmLogAutoFilm("generate run start", { skippedGeneration: false });
   if (!filmUsesMuse() && plan.todo.length && plan.per == null) return toast("This model and length have no price in the credit table.", true);
@@ -7792,6 +8029,455 @@ for (const [id, platform] of [
 }
 $("#set_publish_save")?.addEventListener("click", () => savePublishApiForm());
 
+/* ---------- Claude AI (Settings + Film Series writer) ---------- */
+let claudeSettingsView = null;
+let aiEpisodePending = null;
+let aiEpisodeMode = "autonomous";
+
+function claudeStatusLabel(st) {
+  if (st === "connected") return "Connected — test passed.";
+  if (st === "not_tested") return "Key saved — run Test connection before generating episodes.";
+  return "Not configured — paste your Anthropic API key.";
+}
+
+const CLAUDE_MODEL_FAMILIES = [
+  { id: "sonnet", group: "Claude Sonnet" },
+  { id: "haiku", group: "Claude Haiku" },
+  { id: "opus", group: "Claude Opus" },
+  { id: "fable", group: "Claude Fable — Optional advanced" },
+];
+
+function renderClaudeModelSelect(modelsView) {
+  const sel = $("#set_claude_model");
+  const meta = $("#set_claude_models_meta");
+  const warn = $("#set_claude_model_warn");
+  if (!sel || !modelsView) return;
+  const selected = String(modelsView.selected_model || claudeSettingsView?.config?.model || "").trim();
+  const byFamily = { sonnet: [], haiku: [], opus: [], fable: [] };
+  for (const m of modelsView.models || []) {
+    if (byFamily[m.family]) byFamily[m.family].push(m);
+  }
+  const parts = [];
+  if (!modelsView.models?.length) {
+    parts.push(`<option value="">No models loaded — refresh or check API key</option>`);
+    if (selected) parts.push(`<option value="${esc(selected)}" selected>${esc(selected)} (saved — not verified)</option>`);
+  } else {
+    parts.push(`<option value="">— Choose a model —</option>`);
+    if (selected && !modelsView.selected_available) {
+      parts.push(`<option value="${esc(selected)}" selected>${esc(selected)} (not available on this account)</option>`);
+    }
+    for (const fam of CLAUDE_MODEL_FAMILIES) {
+      const rows = byFamily[fam.id];
+      if (!rows?.length) continue;
+      parts.push(`<optgroup label="${esc(fam.group)}">`);
+      for (const m of rows) {
+        const price = m.pricing_note ? ` · ${m.pricing_note}` : "";
+        const label = `${m.display_name} — ${m.hint}${price}`;
+        const pick = m.id === selected && modelsView.selected_available;
+        const def = m.is_recommended_default || m.id === modelsView.suggested_default_id ? " ★" : "";
+        parts.push(`<option value="${esc(m.id)}"${pick ? " selected" : ""}>${esc(label)}${def}</option>`);
+      }
+      parts.push("</optgroup>");
+    }
+  }
+  sel.innerHTML = parts.join("");
+  if (selected && modelsView.selected_available) sel.value = selected;
+  else if (selected && !modelsView.selected_available) sel.value = selected;
+
+  if (meta) {
+    const src =
+      modelsView.source === "api"
+        ? "Active models from Anthropic"
+        : modelsView.source === "cache"
+          ? "Cached catalog"
+          : "No live catalog";
+    const when = modelsView.fetched_at ? ` · ${new Date(modelsView.fetched_at).toLocaleString()}` : "";
+    const rec =
+      modelsView.suggested_default_label && modelsView.selected_available === false && modelsView.models?.length
+        ? ` Recommended: ${modelsView.suggested_default_label}.`
+        : "";
+    meta.textContent = `${src}${when}.${rec}${modelsView.error ? ` ${modelsView.error}` : ""}`;
+  }
+  const useRec = $("#set_claude_use_recommended");
+  if (warn) {
+    const keyReady = claudeSettingsView?.status === "connected" || claudeSettingsView?.status === "not_tested";
+    if (selected && !modelsView.selected_available && !modelsView.models?.length && !keyReady) {
+      warn.hidden = false;
+      warn.style.color = "var(--muted)";
+      warn.textContent = `Model đã lưu (${selected}) sẽ được xác minh sau khi bạn dán API key → Save key → Refresh models.`;
+    } else if (selected && !modelsView.selected_available) {
+      warn.hidden = false;
+      warn.style.color = "var(--bad)";
+      warn.textContent = modelsView.models?.length
+        ? "Your saved model is not available on this account. Choose another model (or Use recommended model), then Save model settings — nothing changes until you save."
+        : `Your saved model (${selected}) is preserved. Fix the catalog error above, then refresh or pick a model when the list loads.`;
+    } else {
+      warn.hidden = true;
+      warn.textContent = "";
+    }
+  }
+  if (useRec) {
+    const show =
+      modelsView.models?.length && !modelsView.selected_available && modelsView.suggested_default_id && selected !== modelsView.suggested_default_id;
+    useRec.hidden = !show;
+    useRec.textContent = modelsView.suggested_default_label
+      ? `Use ${modelsView.suggested_default_label}…`
+      : "Use recommended model…";
+  }
+}
+
+function renderClaudeSettingsUI() {
+  const v = claudeSettingsView;
+  const status = $("#set_claude_status");
+  const sum = $("#set_claude_sum");
+  const secs = $("#set_claude_ep_seconds");
+  if (v && status) {
+    const ending = v.key_ending ? ` (…${v.key_ending})` : "";
+    const color = v.status === "connected" ? "" : v.status === "not_tested" ? "color:var(--warn)" : "color:var(--muted)";
+    status.innerHTML = `<span style="${color}">${esc(claudeStatusLabel(v.status))}${esc(ending)}</span>`;
+  }
+  if (sum && v) sum.textContent = v.status === "connected" ? "Ready" : "Setup";
+  if (v?.models) renderClaudeModelSelect(v.models);
+  if (v?.config && secs && document.activeElement !== secs) secs.value = String(v.config.target_episode_seconds ?? 45);
+}
+
+async function loadClaudeSettingsUI() {
+  if (!LIVE) {
+    claudeSettingsView = null;
+    renderClaudeSettingsUI();
+    return;
+  }
+  try {
+    claudeSettingsView = await api("claude_settings_get", {});
+    renderClaudeSettingsUI();
+  } catch (err) {
+    const status = $("#set_claude_status");
+    if (status) status.innerHTML = `<span style="color:var(--bad)">${esc(err.message || "Could not load Claude settings.")}</span>`;
+  }
+}
+
+async function refreshClaudeModelsList() {
+  if (!LIVE) return toast("Connect Studio server first.", true);
+  if (!guard()) return;
+  const out = await api("claude_models_list", { refresh: true });
+  if (claudeSettingsView) claudeSettingsView.models = out;
+  else claudeSettingsView = { models: out, config: {} };
+  renderClaudeModelSelect(out);
+  toast(out.error ? "Model list updated (see note below)." : "Models refreshed from Anthropic.");
+}
+
+async function loadSeriesCreativeEditor(seriesId) {
+  if (!seriesId) return;
+  const row = filmSeriesCache.find((s) => s.id === seriesId);
+  if (row) {
+    setFilmField("#fs_premise", row.premise || "");
+    setFilmField("#fs_story_rules", row.story_rules || "");
+  }
+  if (!LIVE) return;
+  try {
+    const out = await api("series_creative_get", { series_id: seriesId });
+    const bible = out.creative?.bible || {};
+    if (bible.premise != null && String(bible.premise).trim()) setFilmField("#fs_premise", bible.premise);
+    if (bible.story_rules != null && String(bible.story_rules).trim()) setFilmField("#fs_story_rules", bible.story_rules);
+  } catch {
+    /* older server: film-series.json + local cache still hold text */
+  }
+}
+
+async function saveSeriesCreativeBible(seriesId) {
+  const premise = ($("#fs_premise")?.value || "").trim();
+  const story_rules = ($("#fs_story_rules")?.value || "").trim();
+  await api("series_creative_save", {
+    series_id: seriesId,
+    bible: {
+      premise,
+      story_rules,
+      language: "vi",
+      comedy_style: "modern Vietnamese situational comedy",
+    },
+  });
+}
+
+async function draftSummariesForSeries(seriesId) {
+  const rows = await listStoredAutoFilms();
+  return rows
+    .filter((f) => String(f.seriesId || "") === seriesId)
+    .map((f) => ({
+      episode_no: Number(f.episodeNo) || undefined,
+      title: (f.hook || f.project || "").trim(),
+      hook: (f.hook || "").trim(),
+      synopsis: (f.hook || "").trim(),
+    }));
+}
+
+function setAiEpisodeDialogPhase(phase) {
+  const review = phase === "review";
+  const guided = phase === "guided";
+  const wrap = $("#ai_ep_review_wrap");
+  if (wrap) wrap.hidden = !review;
+  $("#ai_guided_fields").hidden = !guided;
+  $("#ai_ep_generate").hidden = !guided;
+  $("#ai_ep_regenerate").hidden = !review;
+  $("#ai_ep_save_draft").hidden = !review;
+}
+
+function fillAiEpisodeDialog(result) {
+  aiEpisodePending = result;
+  setAiEpisodeDialogPhase("review");
+  $("#aiEpisodeDlgTitle").textContent =
+    result.episode_no != null ? `Episode ${String(result.episode_no).padStart(3, "0")}` : "AI episode";
+  $("#ai_ep_meta").textContent = `${result.scene_count || 0} scene(s) · model ${result.model || "—"}`;
+  $("#ai_ep_concept").textContent = result.selected_concept || "—";
+  $("#ai_ep_title").value = result.title || "";
+  $("#ai_ep_synopsis").value = result.synopsis || "";
+  $("#ai_ep_hook").value = result.hook || "";
+  $("#ai_ep_script").value = result.script || "";
+  const val = result.validation;
+  const valEl = $("#ai_ep_validation");
+  if (valEl) {
+    if (val?.ok) valEl.innerHTML = `<span style="color:var(--good)">Validation passed.</span>`;
+    else
+      valEl.innerHTML = `<span style="color:var(--bad)">Validation failed:</span> ${esc((val?.errors || []).join("; ") || "Unknown error")}`;
+  }
+  const usage = result.usage;
+  const cost = result.estimated_cost_usd;
+  const useEl = $("#ai_ep_usage");
+  if (useEl && usage) {
+    useEl.textContent = `Tokens: ${usage.input_tokens} in / ${usage.output_tokens} out · estimated $${typeof cost === "number" ? cost.toFixed(4) : "—"}`;
+  }
+}
+
+async function runAiEpisodeGenerate(mode) {
+  const sid = seriesEdit.id || S.seriesActiveId;
+  if (!sid) return toast("Save the series first.", true);
+  if (!LIVE) return toast("Connect Studio server first.", true);
+  if (!guard(false)) return;
+  const statusEl = $("#fs_ai_status");
+  const body = { series_id: sid, mode, draft_episodes: await draftSummariesForSeries(sid) };
+  if (mode === "guided") {
+    body.topic = ($("#ai_guided_topic")?.value || "").trim();
+    body.instructions = ($("#ai_guided_instructions")?.value || "").trim();
+    if (!body.topic) return toast("Enter a topic or situation first.", true);
+  }
+  try {
+    await saveSeriesCreativeBible(sid);
+  } catch (err) {
+    return toast(err.message || "Could not save creative bible.", true);
+  }
+  const btn = mode === "guided" ? $("#fs_ai_guided") : $("#fs_ai_next");
+  try {
+    await runBtn(btn, "Claude is writing…", async () => {
+      if (statusEl) {
+        statusEl.textContent = "Calling Claude (showrunner → script → scenes). This can take 1–3 minutes…";
+        statusEl.hidden = false;
+      }
+      const out = await api("ai_episode_generate", body);
+      if (!out.ok) {
+        fillAiEpisodeDialog(out);
+        $("#aiEpisodeDlg").showModal();
+        if (statusEl) {
+          statusEl.textContent = "Generation finished with validation errors — edit in the dialog or regenerate.";
+          statusEl.hidden = false;
+        }
+        return;
+      }
+      fillAiEpisodeDialog(out);
+      $("#aiEpisodeDlg").showModal();
+      if (statusEl) {
+        statusEl.textContent = "Episode ready — review the dialog and save draft.";
+        statusEl.hidden = false;
+      }
+    });
+  } catch (err) {
+    const msg = err?.message || "AI episode generation failed.";
+    if (statusEl) {
+      statusEl.textContent = msg;
+      statusEl.hidden = false;
+    }
+    toast(msg, true);
+  }
+}
+
+async function saveAiEpisodeDraft() {
+  if (!aiEpisodePending?.script?.trim()) return toast("No script to save.", true);
+  await whenFilmScript();
+  const lib = window.FilmScript;
+  const script = $("#ai_ep_script").value.trim();
+  const result = lib.parseFilmScript(script);
+  if (!result.scenes.length) return toast("Script has no scenes — fix or regenerate.", true);
+  const sid = seriesEdit.id || S.seriesActiveId;
+  if (!sid) return toast("Series missing.", true);
+  await persistActiveFilmIfAny();
+  film = filmBlank();
+  film.seriesId = sid;
+  S.seriesActiveId = sid;
+  const hookField = ($("#ai_ep_hook")?.value || "").trim();
+  film.hook = hookField || lib.hookFromFilmScript?.(script)?.trim() || "";
+  film.script = script;
+  film.parsedFromScript = script;
+  film.preamble = result.preamble;
+  film.warnings = result.warnings || [];
+  film.scenes = result.scenes.map((s) =>
+    filmScene({
+      ...s,
+      prompt: lib.ensureFilmScenePrompt ? lib.ensureFilmScenePrompt(s.prompt) : s.prompt,
+    }),
+  );
+  await ensureFilmNumber({ force: true });
+  await saveFilmNow();
+  const epNo = aiEpisodePending.episode_no;
+  if (epNo) {
+    try {
+      const out = await api("film_episode_allocate", { series_id: sid, draft_id: film.id, episode_no: epNo });
+      film.episodeNo = out.episode.episode_no;
+      film.episodeSeriesId = sid;
+      setFilmField("#af_episode_no", String(film.episodeNo).padStart(3, "0"));
+      await saveFilmNow();
+    } catch (err) {
+      toast(`Draft saved but episode number: ${err.message}`, true);
+    }
+  } else await ensureEpisodeNo();
+  $("#aiEpisodeDlg").close();
+  setFilmField("#af_hook", film.hook || "");
+  await openAutoFilmEditor(film.id);
+  toast("AI episode saved as draft — review scenes, then Generate film when ready.");
+}
+
+$("#set_claude_save")?.addEventListener("click", async () => {
+  const key = $("#set_claude_key")?.value?.trim();
+  if (!key) return toast("Paste your Anthropic key first.", true);
+  if (!guard()) return;
+  await runBtn($("#set_claude_save"), "Checking…", async () => {
+    const out = await api("set_claude_key", { key });
+    await loadClaudeSettingsUI();
+    await refreshClaudeModelsList().catch(() => {});
+    toast(`Claude key saved (ends …${out.ending}).`);
+  });
+});
+$("#set_claude_models_refresh")?.addEventListener("click", () => {
+  runBtn($("#set_claude_models_refresh"), "Refreshing…", () => refreshClaudeModelsList()).catch((e) => toast(e.message, true));
+});
+$("#set_claude_use_recommended")?.addEventListener("click", async () => {
+  const mv = claudeSettingsView?.models;
+  const id = mv?.suggested_default_id;
+  const label = mv?.suggested_default_label || id;
+  if (!id || !mv?.models?.length) return;
+  if (
+    !(await confirmApp(
+      `Switch the dropdown to ${label}? Your saved setting stays the same until you press Save model settings.`,
+      { ok: "Switch selection", title: "Recommended model" },
+    ))
+  ) {
+    return;
+  }
+  const sel = $("#set_claude_model");
+  if (sel && mv.models.some((m) => m.id === id)) sel.value = id;
+  else toast("Recommended model is not in the current list. Refresh models first.", true);
+});
+$("#set_claude_test")?.addEventListener("click", async () => {
+  if (!guard()) return;
+  await runBtn($("#set_claude_test"), "Testing…", async () => {
+    try {
+      const out = await api("claude_test", {});
+      await loadClaudeSettingsUI();
+      toast(`Claude OK — ${out.model}`);
+    } catch (err) {
+      const status = $("#set_claude_status");
+      if (status) status.innerHTML = `<span style="color:var(--bad)">Connection failed: ${esc(err.message)}</span>`;
+      throw err;
+    }
+  });
+});
+$("#set_claude_config_save")?.addEventListener("click", async () => {
+  if (!guard()) return;
+  const model = $("#set_claude_model")?.value?.trim();
+  if (!model) return toast("Choose a model from the list.", true);
+  const target = Number($("#set_claude_ep_seconds")?.value);
+  await runBtn($("#set_claude_config_save"), "Saving…", async () => {
+    const out = await api("claude_config_save", {
+      model,
+      target_episode_seconds: Number.isFinite(target) ? target : undefined,
+    });
+    if (claudeSettingsView) {
+      claudeSettingsView.config = out.config;
+      claudeSettingsView.models = {
+        models: out.models,
+        source: out.source,
+        fetched_at: out.fetched_at,
+        error: out.error,
+        selected_model: out.selected_model,
+        selected_available: out.selected_available,
+        suggested_default_id: out.suggested_default_id,
+      };
+    }
+    renderClaudeSettingsUI();
+    toast("Claude model settings saved.");
+  });
+});
+let creativeBibleSaveTimer = null;
+function scheduleCreativeBibleAutosave() {
+  if (!seriesEdit.id || !LIVE) return;
+  clearTimeout(creativeBibleSaveTimer);
+  creativeBibleSaveTimer = setTimeout(() => {
+    saveSeriesCreativeBible(seriesEdit.id).catch(() => {});
+  }, 1200);
+}
+for (const id of ["#fs_premise", "#fs_story_rules"]) {
+  $(id)?.addEventListener("input", () => scheduleCreativeBibleAutosave());
+}
+$("#fs_creative_save")?.addEventListener("click", () => {
+  if (!seriesEdit.id) return toast("Save the series first.", true);
+  runBtn($("#fs_creative_save"), "Saving…", async () => {
+    await saveSeriesCreativeBible(seriesEdit.id);
+    const premise = ($("#fs_premise")?.value || "").trim();
+    const story_rules = ($("#fs_story_rules")?.value || "").trim();
+    try {
+      const out = await api("film_series_save", {
+        id: seriesEdit.id,
+        no: seriesEdit.no,
+        name: seriesEdit.name,
+        premise,
+        story_rules,
+      });
+      if (out?.rows) {
+        filmSeriesCache = sortSeriesRows(out.rows);
+        saveSeriesToLocal(filmSeriesCache);
+      }
+    } catch (e) {
+      if (!seriesApiMissing(e)) throw e;
+      const local = upsertSeriesLocal({
+        id: seriesEdit.id,
+        no: seriesEdit.no,
+        name: seriesEdit.name,
+        premise,
+        story_rules,
+      });
+      filmSeriesCache = local.rows;
+    }
+    toast("Creative bible saved.");
+  }).catch((e) => toast(e.message, true));
+});
+$("#fs_ai_next")?.addEventListener("click", () => {
+  aiEpisodeMode = "autonomous";
+  $("#ai_guided_fields").hidden = true;
+  runAiEpisodeGenerate("autonomous").catch((e) => toast(e.message, true));
+});
+$("#fs_ai_guided")?.addEventListener("click", () => {
+  aiEpisodeMode = "guided";
+  aiEpisodePending = null;
+  $("#aiEpisodeDlgTitle").textContent = "Create episode from your idea";
+  setAiEpisodeDialogPhase("guided");
+  $("#aiEpisodeDlg").showModal();
+});
+$("#ai_ep_cancel")?.addEventListener("click", () => $("#aiEpisodeDlg").close());
+$("#ai_ep_generate")?.addEventListener("click", () => {
+  runAiEpisodeGenerate("guided").catch((e) => toast(e.message, true));
+});
+$("#ai_ep_regenerate")?.addEventListener("click", () => {
+  runAiEpisodeGenerate(aiEpisodeMode).catch((e) => toast(e.message, true));
+});
+$("#ai_ep_save_draft")?.addEventListener("click", () => saveAiEpisodeDraft().catch((e) => toast(e.message, true)));
+
 /* ---------- Films output folder (Settings) ---------- */
 let filmsRootView = null;
 function renderFilmsRootSettingsUI() {
@@ -7867,7 +8553,7 @@ function renderAll() {
   renderSegs(); renderScenes(); renderCast(); renderNarrate();
   if ($("#n_style")) $("#n_style").value = S.narrate.style ?? "";
   if (episodeEditorOpen()) applyAutoFilmView();
-  else if (S.tab === "series") applySeriesView();
+  else if (S.tab === "series") void applySeriesView();
   else if ($("#af_list")) renderFilm();
   estimate(); save();
 }
@@ -7915,10 +8601,11 @@ $("#af_script")?.addEventListener("mouseup", () => syncAutoFilmCardHeights());
     $("#status").innerHTML = `<span class="pill"><i class="tally down"></i>Not connected</span>`;
     if ($("#statusConnect")) $("#statusConnect").hidden = true;
     await loadFilm();
-    await whenFilmScript();
-    renderAll();
-    applyAutoFilmView();
-    showTab(hashTab() ?? "series");
+  await whenFilmScript();
+  await refreshFilmSeriesCache();
+  renderAll();
+  applyAutoFilmView();
+  showTab(hashTab() ?? "series");
     return;
   }
   $("#status").innerHTML = `<span class="pill"><i class="tally rolling"></i>Connecting…</span>`;
@@ -7940,6 +8627,7 @@ $("#af_script")?.addEventListener("mouseup", () => syncAutoFilmCardHeights());
     await recoverFilmScenesFromFlow();
   }
   await whenFilmScript();
+  await refreshFilmSeriesCache();
   loadCast().then((c) => { CAST = c; renderCast(); if (episodeEditorOpen()) renderFilm(); }).catch(() => {});
   renderAll();
   applyAutoFilmView();

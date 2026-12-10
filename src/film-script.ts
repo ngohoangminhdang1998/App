@@ -1,8 +1,6 @@
 // Local script splitter for Auto Film. No network, no rewriting. Headers must be their own line.
 // A script with no header is not split: guessing paragraph boundaries would drop or merge dialogue.
 
-import { validateScenePolicy } from "./film-policy.js";
-
 export const FILM_RATES: Record<string, number | Record<string, Record<number, number>>> = {
   "Omni 1.1 Flash": { "360p": { 4: 4, 6: 5, 8: 6, 10: 7 }, "720p": { 4: 7, 6: 10, 8: 12, 10: 15 } },
   "Veo 3.1 - Lite": 10,
@@ -79,19 +77,6 @@ export function parseFilmScript(script: string): ParseResult {
     if (!prompt.trim()) warnings.push(`Scene ${header.number} has an empty prompt.`);
     return { number: header.number, header: header.header, prompt };
   });
-  for (const sc of scenes) {
-    if (flowNewsRiskInPrompt(sc.prompt)) {
-      warnings.push(
-        `Scene ${sc.number}: wording looks like real news ("breaking news", "news report", etc.). Flow often refuses that. Reframe as fictional comedy — e.g. "staged satire sketch", "impossible fantasy snow in Saigon", no TV news graphics.`,
-      );
-    }
-    const policy = validateScenePolicy(sc.prompt, sc.number);
-    for (const f of policy.findings) {
-      if (f.severity === "block" || f.severity === "warn") {
-        warnings.push(`Scene ${sc.number} policy [${policy.status}]: ${f.message}`);
-      }
-    }
-  }
   return { scenes, warnings, preamble };
 }
 
@@ -371,6 +356,14 @@ export {
   promptHasDialogueDensityBlock,
   ensurePromptVisualTextRestriction,
   ensurePromptDialogueDensity,
+  ensureFlowVideoPromptEnhancements,
+  ensurePromptVoiceIdentityLock,
+  ensurePromptComedySitcom,
+  ensurePromptComedyPerformance,
+  promptHasVoiceIdentityLock,
+  promptMentionsFlowCast,
+  MAM_RUOC_FLOW_CAST,
+  PROMPT_V3_VOICE_IDENTITY_LOCK,
 } from "./film-prompt-text.js";
 
 // First two lines of the prompt. Anything past that, or a very long line, ends with "...".

@@ -6,13 +6,7 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_DIR } from "./chrome.js";
-import { promptHasNoSubtitlesClause, promptHasVisualTextRestrictionBlock } from "./film-prompt-text.js";
-
-function isPromptFormatV2(prompt: string): boolean {
-  const t = String(prompt ?? "").replace(/\r\n/g, "\n");
-  return /\bLANGUAGE AND AUDIO\s*:/i.test(t) && /\bAUDIO\s*:/i.test(t);
-}
-import { validateScenePolicy, type PolicyValidationStatus } from "./film-policy.js";
+import type { PolicyValidationStatus } from "./film-policy.js";
 
 export const GLOBAL_SAFETY_CONTEXT = `GLOBAL SAFETY AND FICTIONAL CHARACTER CONTEXT:
 
@@ -75,18 +69,6 @@ export function extractAtCharacterTags(prompt: string): string[] {
   return [...out];
 }
 
-function hasOutfitLock(prompt: string): boolean {
-  return /OUTFIT MUST REMAIN|IDENTICAL TO THE CHARACTER REFERENCE|exact same clothing/i.test(prompt);
-}
-
-function hasCharacterLock(prompt: string): boolean {
-  return /Use the attached @|attached @|Preserve @|CHARACTER\s*:/i.test(prompt);
-}
-
-function hasOneSpeakerRule(prompt: string): boolean {
-  return /Only @\w+ is visible|Only one character is visible|one speaker/i.test(prompt);
-}
-
 function extractQuotedDialogue(prompt: string): string[] {
   const lines: string[] = [];
   const re = /"([^"\n]{2,})"/g;
@@ -94,67 +76,25 @@ function extractQuotedDialogue(prompt: string): string[] {
   return lines;
 }
 
-function hasVietnameseDialogueQuoted(prompt: string): boolean {
-  const quotes = extractQuotedDialogue(prompt);
-  if (!quotes.length) return /\bDIALOGUE\s*:/i.test(prompt);
-  return quotes.some((q) => /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i.test(q));
-}
-
-/** Local preflight before Flow (spec §9). */
+/** Local preflight before Flow — only @-tag vs attached references; prompt body rules are not validated here. */
 export function preflightScene(input: PreflightInput): PreflightResult {
   const prompt = String(input.prompt ?? "");
   const sceneNumber = input.sceneNumber ?? 0;
   const errors: string[] = [];
   const warnings: string[] = [];
-  const policy = validateScenePolicy(prompt, sceneNumber);
-  if (policy.status === "block") {
-    for (const f of policy.findings.filter((x) => x.severity === "block")) {
-      errors.push(f.message);
-    }
-  } else {
-    for (const f of policy.findings.filter((x) => x.severity === "warn")) {
-      warnings.push(f.message);
-    }
-  }
 
   const tags = extractAtCharacterTags(prompt);
   const refs = new Set((input.referenceNames ?? []).map((n) => n.replace(/^asset:/i, "").trim().toUpperCase()).filter(Boolean));
 
-  if (tags.length) {
+  if (tags.length && input.strictCharacters && refs.size) {
     for (const tag of tags) {
-      if (input.strictCharacters && refs.size && !refs.has(tag)) {
+      if (!refs.has(tag)) {
         errors.push(`@${tag} is in the prompt but has no matching reference (expected: ${[...refs].join(", ")}).`);
       }
     }
-    if (!hasCharacterLock(prompt)) {
-      warnings.push("Character section should reference the attached @character.");
-    }
-    if (!hasOutfitLock(prompt)) {
-      warnings.push("Add OUTFIT lock (identical to character reference).");
-    }
   }
 
-  if (/\bDIALOGUE\s*:/i.test(prompt) || tags.length) {
-    if (!hasVietnameseDialogueQuoted(prompt)) {
-      errors.push("Dialogue must be Vietnamese in straight double quotes, or under DIALOGUE.");
-    }
-  }
-
-  if (isPromptFormatV2(prompt)) {
-    if (!promptHasNoSubtitlesClause(prompt)) {
-      errors.push("Missing no-subtitles / no-captions clause.");
-    }
-    if (!promptHasVisualTextRestrictionBlock(prompt)) {
-      warnings.push("Missing VISUAL TEXT RESTRICTION block.");
-    }
-  }
-
-  if (tags.length && !hasOneSpeakerRule(prompt)) {
-    warnings.push("Consider stating only the speaking character is visible (one-speaker rule).");
-  }
-
-  const valid = errors.length === 0;
-  return { valid, sceneNumber, policyStatus: policy.status, errors, warnings };
+  return { valid: errors.length === 0, sceneNumber, policyStatus: "pass", errors, warnings };
 }
 
 export function classifyFlowError(message: string): SafetyErrorType {

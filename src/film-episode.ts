@@ -5,6 +5,7 @@ import { basename, join, resolve } from "node:path";
 import { HOME_DIR } from "./chrome.js";
 import { effectiveOutputRoot } from "./film-output.js";
 import { validatePlayableVideo } from "./media-download.js";
+import type { CoverLayout } from "./film-cover-layout.js";
 import { resolveFfmpegBinary } from "./platform.js";
 
 /**
@@ -29,6 +30,7 @@ export type CoverMeta = {
   block1: string;
   block2: string;
   background: string;
+  layout?: CoverLayout;
   generated_at: string;
 };
 
@@ -173,7 +175,13 @@ function seriesNoLabel(no: string): string {
   return /^\d+$/.test(t) ? pad(Number(t), 3) : asciiSlug(t);
 }
 
-export type SeriesRef = { id: string; no: string; name: string; logo?: string };
+export type SeriesRef = {
+  id: string;
+  no: string;
+  name: string;
+  logo?: string;
+  cover_layout_default?: CoverLayout;
+};
 
 export type EpisodePaths = { root: string; scenes: string; output: string; cover: string };
 

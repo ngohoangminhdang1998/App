@@ -53,6 +53,7 @@ import {
   runGeneration,
 } from "./flow.js";
 import { buildFilmHistory, deleteFilmHistory, nextFilmNoFromHistory, recordFilmMerge } from "./film-history.js";
+import { normalizeCoverLayout, type CoverLayoutInput } from "./film-cover-layout.js";
 import { deleteFilmSeries, getFilmSeries, listFilmSeries, nextSeriesNo, upsertFilmSeries } from "./film-series.js";
 import {
   allocateEpisodeNo,
@@ -75,6 +76,7 @@ import {
   isPromptFormatV2,
   ensurePromptVisualTextRestriction,
   ensurePromptDialogueDensity,
+  ensureFlowVideoPromptEnhancements,
   promptHasNoSubtitlesClause,
 } from "./film-script.js";
 import { publishOAuthBegin } from "./publish-api/connect.js";
@@ -305,6 +307,38 @@ const captionFields = {
       "Spoken language as a code: en, es, fr, de, pt, tr, ja, zh, ar... Pass it whenever you know it. auto detects it (a 60 MB detector downloads once). English uses a 148 MB model; every other language a 574 MB one, each downloaded the first time.",
     ),
 };
+
+const zCoverAlign = z.enum(["left", "center", "right"]);
+const zCoverTextBox = z.object({
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  w: z.number().min(0.05).max(1),
+  h: z.number().min(0.03).max(1),
+  align: zCoverAlign.optional(),
+  fontSize: z.number().min(20).max(200).optional(),
+});
+const zCoverSafeZone = z.object({
+  id: z.string().max(40),
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  w: z.number().min(0.02).max(1),
+  h: z.number().min(0.02).max(1),
+});
+const zCoverLayoutFields = {
+  version: z.literal(1).optional(),
+  block2: zCoverTextBox,
+  block1: zCoverTextBox.optional(),
+  logo: z.object({ x: z.number(), y: z.number(), maxW: z.number(), maxH: z.number() }).optional(),
+  safeZones: z.array(zCoverSafeZone).max(20).optional(),
+  safeZoneEnabled: z.boolean().optional(),
+};
+const zCoverLayoutInner = z.object(zCoverLayoutFields);
+/** Normalize + fill block1 before parse; accepts payloads without block1. */
+const zCoverLayout = z.preprocess((val) => {
+  if (val === null || val === undefined) return val;
+  if (typeof val === "object") return normalizeCoverLayout(val as CoverLayoutInput);
+  return val;
+}, zCoverLayoutInner);
 
 export const shapes = {
   status: {
@@ -727,8 +761,13 @@ export const shapes = {
     id: z.string().max(80).optional(),
     no: z.string().max(40).optional().describe("Omit for a new series: the server assigns MAX + 1."),
     name: z.string().min(1).max(200),
-    logo: z.string().max(800_000).optional().nullable(),
+    logo: z.string().optional().nullable(),
     clear_logo: z.boolean().optional(),
+    premise: z.string().optional().nullable(),
+    story_rules: z.string().optional().nullable(),
+    cover_layout_default: zCoverLayout.optional().nullable(),
+    cover_sample_episode_no: z.coerce.number().int().min(1).max(999).optional().nullable(),
+    cover_sample_hook: z.string().max(300).optional().nullable(),
   },
   film_series_delete: { id: z.string().min(1).max(80) },
   film_history_delete: {
@@ -812,9 +851,10 @@ export const shapes = {
     series_id: z.string().min(1).max(80),
     episode_no: z.number().int().min(1),
     hook: z.string().max(400).default(""),
-    block1: z.string().max(200).optional().describe("Text block 1 (series name). Default: series name in capitals."),
-    block2: z.string().max(300).optional().describe("Text block 2. Default: 'TẬP 01 – <HOOK>'."),
+    block1: z.string().max(200).optional().describe("Ignored (legacy)."),
+    block2: z.string().max(300).optional().describe("Cover title line. Default: '<episode no> – <hook>', e.g. '001 – HOOK'."),
     background_image: z.string().max(1024).optional().describe("Absolute path of an image to use as the background instead of episode frames."),
+    layout: zCoverLayout.optional().describe("Optional override; default is the series cover_layout_default (1080×1920 fractions)."),
   },
   provider_info: {},
   provider_select: {
@@ -842,6 +882,80 @@ export const shapes = {
       .min(1)
       .max(100),
     strict_characters: z.boolean().default(true),
+  },
+  set_claude_key: { key: z.string().min(20).max(512) },
+  claude_settings_get: {},
+  claude_config_save: {
+    model: z.string().max(120).optional(),
+    max_input_tokens: z.number().int().min(2000).max(100_000).optional(),
+    max_output_tokens: z.number().int().min(1024).max(16_384).optional(),
+    target_episode_seconds: z.number().int().min(15).max(120).optional(),
+  },
+  claude_test: {},
+  claude_models_list: { refresh: z.boolean().optional().describe("When true, fetches the latest model list from Anthropic.") },
+  series_creative_get: { series_id: z.string().min(1).max(80) },
+  series_creative_save: {
+    series_id: z.string().min(1).max(80),
+    bible: z
+      .object({
+        premise: z.string().optional(),
+        genre: z.string().optional(),
+        setting: z.string().optional(),
+        audience: z.string().optional(),
+        language: z.string().optional(),
+        comedy_style: z.string().optional(),
+        narrative_direction: z.string().optional(),
+        story_rules: z.string().optional(),
+      })
+      .optional(),
+    characters: z
+      .array(
+        z.object({
+          name: z.string().min(1).max(80),
+          personality: z.string().optional(),
+          appearance: z.string().optional(),
+          clothing: z.string().optional(),
+          voice: z.string().max(120).optional(),
+          speaking_style: z.string().optional(),
+          relationships: z.string().optional(),
+          rules: z.string().optional(),
+        }),
+      )
+      .max(40)
+      .optional(),
+    continuity: z
+      .object({
+        story_state: z.string().optional(),
+        unresolved: z.array(z.string().max(300)).max(30).optional(),
+        relationships: z.array(z.string().max(300)).max(30).optional(),
+        past_events: z.array(z.string().max(400)).max(40).optional(),
+        recurring_jokes: z.array(z.string().max(200)).max(20).optional(),
+        opportunities: z.array(z.string().max(300)).max(20).optional(),
+      })
+      .optional(),
+  },
+  series_creative_confirm: { series_id: z.string().min(1).max(80), episode_no: z.number().int().min(1) },
+  ai_episode_generate: {
+    series_id: z.string().min(1).max(80),
+    mode: z.enum(["autonomous", "guided"]),
+    topic: z.string().max(500).optional(),
+    situation: z.string().max(800).optional(),
+    character_focus: z.string().max(200).optional(),
+    instructions: z.string().max(2000).optional(),
+    ending: z.string().max(500).optional(),
+    constraints: z.string().max(1000).optional(),
+    revision: z.string().max(1000).optional(),
+    draft_episodes: z
+      .array(
+        z.object({
+          episode_no: z.number().int().min(1).optional(),
+          title: z.string().max(200).optional(),
+          hook: z.string().max(400).optional(),
+          synopsis: z.string().max(800).optional(),
+        }),
+      )
+      .max(80)
+      .optional(),
   },
 };
 
@@ -975,6 +1089,15 @@ export interface Core {
   film_template_import(a: Args<"film_template_import">): Promise<unknown>;
   open_local_path(a: Args<"open_local_path">): Promise<unknown>;
   film_safety_preflight(a: Args<"film_safety_preflight">): Promise<unknown>;
+  set_claude_key(a: Args<"set_claude_key">): Promise<unknown>;
+  claude_settings_get(a?: Args<"claude_settings_get">): Promise<unknown>;
+  claude_config_save(a: Args<"claude_config_save">): Promise<unknown>;
+  claude_test(a?: Args<"claude_test">): Promise<unknown>;
+  claude_models_list(a?: Args<"claude_models_list">): Promise<unknown>;
+  series_creative_get(a: Args<"series_creative_get">): Promise<unknown>;
+  series_creative_save(a: Args<"series_creative_save">): Promise<unknown>;
+  series_creative_confirm(a: Args<"series_creative_confirm">): Promise<unknown>;
+  ai_episode_generate(a: Args<"ai_episode_generate">): Promise<unknown>;
 }
 
 // Flow's own voices: still offered when giving a character a voice, but narration no longer goes through Flow.
@@ -1143,9 +1266,10 @@ export class LocalCore implements Core {
       const noText = scene.type !== "image" && !on_screen_text;
       let promptBody = scene.prompt.trim();
       if (noText) {
-        promptBody = ensurePromptVisualTextRestriction(promptBody);
         if (scene.type !== "image" && isPromptFormatV2(promptBody)) {
-          promptBody = ensurePromptDialogueDensity(promptBody);
+          promptBody = ensureFlowVideoPromptEnhancements(promptBody);
+        } else {
+          promptBody = ensurePromptVisualTextRestriction(promptBody);
         }
       }
       if (scene.type === "video") {
@@ -2045,7 +2169,17 @@ export class LocalCore implements Core {
   }
 
   async film_series_save(a: Args<"film_series_save">) {
-    const row = upsertFilmSeries(a);
+    const { normalizeCoverLayout } = await import("./film-cover-layout.js");
+    const layoutIn =
+      a.cover_layout_default === null
+        ? null
+        : a.cover_layout_default !== undefined
+          ? normalizeCoverLayout(a.cover_layout_default)
+          : undefined;
+    const row = upsertFilmSeries({
+      ...a,
+      cover_layout_default: layoutIn,
+    });
     return { series: row, rows: listFilmSeries() };
   }
 
@@ -2149,7 +2283,7 @@ export class LocalCore implements Core {
     }
   }
 
-  async film_episode_cover({ draft_id, series_id, episode_no, hook, block1, block2, background_image }: Args<"film_episode_cover">) {
+  async film_episode_cover({ draft_id, series_id, episode_no, hook, block1, block2, background_image, layout }: Args<"film_episode_cover">) {
     const series = this.episodeSeries(series_id);
     const paths = ensureEpisodePaths(series, episode_no);
     const out = join(paths.cover, episodeCoverName(episode_no));
@@ -2160,6 +2294,8 @@ export class LocalCore implements Core {
           .map((f) => join(paths.scenes, f))
       : [];
     const { renderEpisodeCover } = await import("./film-cover.js");
+    const { normalizeCoverLayout } = await import("./film-cover-layout.js");
+    const layoutNorm = layout ? normalizeCoverLayout(layout) : series.cover_layout_default ? normalizeCoverLayout(series.cover_layout_default) : undefined;
     const base = { series_name: series.name, episode_no, hook, logo_used: Boolean(series.logo), logo_ref: series.logo ? `series:${series.id}` : undefined };
     try {
       const cover = await renderEpisodeCover({
@@ -2171,9 +2307,20 @@ export class LocalCore implements Core {
         logo: series.logo,
         clips,
         backgroundImage: background_image?.trim() || undefined,
+        layout: layoutNorm,
         out,
       });
-      const meta = { ...base, status: "ready" as const, path: cover.path, logo_used: cover.logo_used, block1: cover.block1, block2: cover.block2, background: cover.background, generated_at: new Date().toISOString() };
+      const meta = {
+        ...base,
+        status: "ready" as const,
+        path: cover.path,
+        logo_used: cover.logo_used,
+        block1: cover.block1,
+        block2: cover.block2,
+        background: cover.background,
+        layout: cover.layout,
+        generated_at: new Date().toISOString(),
+      };
       let record;
       try {
         record = updateEpisodeRecord(draft_id, { cover: meta });
@@ -2228,10 +2375,107 @@ export class LocalCore implements Core {
     return deleteFilmHistory({ all, nos });
   }
 
+  // Panel only — Anthropic key never exposed to MCP clients.
+  async set_claude_key({ key }: Args<"set_claude_key">) {
+    const { saveClaudeKey } = await import("./ai/providers/claude.js");
+    return saveClaudeKey(key);
+  }
+
+  async claude_settings_get() {
+    const { claudePublicStatus } = await import("./ai/providers/claude.js");
+    const { loadClaudeConfig, CLAUDE_PRICE_PER_M } = await import("./ai/claude-config.js");
+    const { listClaudeModelsForUi } = await import("./ai/claude-models.js");
+    const pub = claudePublicStatus();
+    const models = await listClaudeModelsForUi();
+    return { ...pub, pricing_per_million: CLAUDE_PRICE_PER_M, config: loadClaudeConfig(), models };
+  }
+
+  async claude_models_list({ refresh }: Args<"claude_models_list"> = {}) {
+    const { listClaudeModelsForUi } = await import("./ai/claude-models.js");
+    return listClaudeModelsForUi({ refresh: Boolean(refresh) });
+  }
+
+  async claude_config_save(patch: Args<"claude_config_save">) {
+    const { loadClaudeConfig, saveClaudeConfig } = await import("./ai/claude-config.js");
+    const { listClaudeModelsForUi, isModelInCatalog } = await import("./ai/claude-models.js");
+    if (patch.model != null) {
+      const id = String(patch.model).trim();
+      if (!id) throw new Error("Pick a model from the list.");
+      const prev = loadClaudeConfig();
+      const catalog = await listClaudeModelsForUi();
+      if (catalog.models.length && !isModelInCatalog(id, catalog.models)) {
+        throw new Error("That model is not in the current catalog. Press Refresh models, then choose an available model.");
+      }
+      if (!catalog.models.length && id !== prev.model) {
+        throw new Error(
+          "Model catalog is unavailable. Press Refresh models when Anthropic is reachable, or keep your current saved model.",
+        );
+      }
+    }
+    return { config: saveClaudeConfig(patch), ...(await listClaudeModelsForUi()) };
+  }
+
+  async claude_test() {
+    const { testClaudeConnection } = await import("./ai/providers/claude.js");
+    return testClaudeConnection();
+  }
+
+  async series_creative_get({ series_id }: Args<"series_creative_get">) {
+    const { getSeriesCreative } = await import("./ai/series-memory.js");
+    const creative = getSeriesCreative(series_id);
+    const series = getFilmSeries(series_id);
+    if (series) {
+      creative.bible = {
+        ...creative.bible,
+        ...(series.premise != null && series.premise !== "" ? { premise: series.premise } : {}),
+        ...(series.story_rules != null && series.story_rules !== "" ? { story_rules: series.story_rules } : {}),
+      };
+    }
+    return { creative };
+  }
+
+  async series_creative_save({ series_id, bible, characters, continuity }: Args<"series_creative_save">) {
+    const { getSeriesCreative, upsertSeriesCreative } = await import("./ai/series-memory.js");
+    const prev = getSeriesCreative(series_id);
+    const mergedBible = { ...prev.bible, ...(bible ?? {}) };
+    const creative = upsertSeriesCreative({
+      ...prev,
+      bible: mergedBible,
+      characters: characters ?? prev.characters,
+      continuity: { ...prev.continuity, ...(continuity ?? {}) },
+    });
+    const series = getFilmSeries(series_id);
+    if (series && bible && ("premise" in bible || "story_rules" in bible)) {
+      upsertFilmSeries({
+        id: series_id,
+        no: series.no,
+        name: series.name,
+        premise: "premise" in bible ? bible.premise ?? null : undefined,
+        story_rules: "story_rules" in bible ? bible.story_rules ?? null : undefined,
+      });
+    }
+    return { creative };
+  }
+
+  async series_creative_confirm({ series_id, episode_no }: Args<"series_creative_confirm">) {
+    const { confirmEpisodeContinuity } = await import("./ai/series-memory.js");
+    return { creative: confirmEpisodeContinuity(series_id, episode_no) };
+  }
+
+  async ai_episode_generate(a: Args<"ai_episode_generate">) {
+    return aiEpisodeGenerateHere(a);
+  }
+
 }
 
 // Narration never touches Chrome, so it runs in whichever process gets the call. A client then never depends on the
 // owner's code: Claude Desktop's own flow-mcp process can be a release behind until the user restarts the app.
+/** Claude episode writer — no Chrome; safe to run from RemoteCore like narration. */
+export async function aiEpisodeGenerateHere(a: Args<"ai_episode_generate">) {
+  const { generateAiEpisode } = await import("./ai/episode/pipeline.js");
+  return generateAiEpisode(a);
+}
+
 export async function voicesHere() {
   // The panel words itself from these, so a PC never reads "this Mac".
   const place = { computer: COMPUTER, bin: BIN, platform: process.platform };

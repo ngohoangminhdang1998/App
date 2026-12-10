@@ -1,5 +1,15 @@
 import { readFileSync } from "node:fs";
-import { captionPreviewHere, captionSetupHere, captionsHere, narrateHere, presenterHere, transcribeHere, voicesHere, type Core } from "./core.js";
+import {
+  aiEpisodeGenerateHere,
+  captionPreviewHere,
+  captionSetupHere,
+  captionsHere,
+  narrateHere,
+  presenterHere,
+  transcribeHere,
+  voicesHere,
+  type Core,
+} from "./core.js";
 import { PORT, TOKEN_FILE } from "./server.js";
 
 // Used when another flow-mcp process (Studio or a second Claude client) already owns the Flow tab and queue.
@@ -41,6 +51,15 @@ export class RemoteCore implements Core {
   film_output_save = (a: unknown) => call("film_output_save", a);
   film_output_pick = () => call("film_output_pick", {});
   film_safety_preflight = (a: unknown) => call("film_safety_preflight", a);
+  set_claude_key = (a: unknown) => call("set_claude_key", a);
+  claude_settings_get = () => call("claude_settings_get", {});
+  claude_config_save = (a: unknown) => call("claude_config_save", a);
+  claude_test = () => call("claude_test", {});
+  claude_models_list = (a: unknown) => call("claude_models_list", a ?? {});
+  series_creative_get = (a: unknown) => call("series_creative_get", a);
+  series_creative_save = (a: unknown) => call("series_creative_save", a);
+  series_creative_confirm = (a: unknown) => call("series_creative_confirm", a);
+  ai_episode_generate = aiEpisodeGenerateHere;
   continue_shot = (a: unknown) => call("continue_shot", a);
   agent = (a: unknown) => call("agent", a);
   outputs = () => call("outputs", {});

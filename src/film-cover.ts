@@ -4,43 +4,56 @@ import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderHtmlPng } from "./captions.js";
-import { pad } from "./film-episode.js";
+import {
+  boxToPx,
+  COVER_CANVAS_H as H,
+  COVER_CANVAS_W as W,
+  coverTitleLine,
+  legacyCoverLayout,
+  normalizeCoverLayout,
+  type CoverLayout,
+} from "./film-cover-layout.js";
 import { resolveFfmpegBinary } from "./platform.js";
 
+export { legacyCoverLayout, normalizeCoverLayout, applyCoverLayoutPreset, coverLayoutWarnings, type CoverLayout } from "./film-cover-layout.js";
+
 /**
- * Episode cover, 1920x1080. The picture comes from the episode itself (frames of its scene clips) or from an image the
- * user picks; the series logo is placed exactly as uploaded; the two text blocks are drawn by the browser in Be Vietnam
- * Pro (SIL OFL, designed for Vietnamese), never asked of an image model that would misspell the accents.
+ * Episode cover, 1080×1920 (9:16). One title line: Episode No – Hook. Series logo optional; text is HTML overlay.
  */
 
 const FONT_DIR = fileURLToPath(new URL("../assets/fonts/", import.meta.url));
-const W = 1920;
-const H = 1080;
 
 export type CoverInput = {
   seriesName: string;
   episodeNo: number;
   hook: string;
-  /** Text block 1. Default: the series name in capitals. */
+  /** @deprecated Ignored; series logo only. */
   block1?: string;
-  /** Text block 2. Default: "TẬP 01 – <HOOK>". */
+  /** Episode title line. Default: `001 – HOOK`. */
   block2?: string;
-  /** data: URL, absolute file path or http(s) URL of the series logo. Omitted = no logo, none invented. */
   logo?: string;
-  /** Scene clips in play order; frames are taken from them when no background image is given. */
   clips?: string[];
   backgroundImage?: string;
+  layout?: CoverLayout | null;
   out: string;
 };
 
-export type CoverResult = { path: string; logo_used: boolean; background: string; block1: string; block2: string };
-
-const upperVi = (t: string) => t.toLocaleUpperCase("vi");
-export const defaultCoverBlock1 = (seriesName: string) => upperVi(String(seriesName || "").trim());
-export const defaultCoverBlock2 = (episodeNo: number, hook: string) => {
-  const h = String(hook || "").trim();
-  return `TẬP ${pad(episodeNo, 2)}${h ? ` – ${upperVi(h)}` : ""}`;
+export type CoverResult = {
+  path: string;
+  logo_used: boolean;
+  background: string;
+  /** Always empty (kept for older cover meta). */
+  block1: string;
+  block2: string;
+  layout?: CoverLayout;
 };
+
+/** One line on the cover: episode number + hook. */
+export const defaultCoverTitle = (episodeNo: number, hook: string) => coverTitleLine(episodeNo, hook);
+/** @deprecated Use defaultCoverTitle */
+export const defaultCoverBlock2 = defaultCoverTitle;
+/** @deprecated Series name is not drawn on the cover anymore */
+export const defaultCoverBlock1 = (_seriesName: string) => "";
 
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -51,6 +64,67 @@ function fontFace(family: string, file: string, weight: number): string {
 
 const MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
 
+/** Tall series art (9:16 posters) must not use the small corner logo slot. */
+export function isPortraitPosterLogo(width: number, height: number): boolean {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) return false;
+  return height / width >= 1.15;
+}
+
+function pngDimensions(buf: Buffer): { w: number; h: number } | null {
+  if (buf.length < 24 || buf[0] !== 0x89 || buf[1] !== 0x50) return null;
+  return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
+}
+
+function jpegDimensions(buf: Buffer): { w: number; h: number } | null {
+  if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 8 < buf.length) {
+    if (buf[i] !== 0xff) {
+      i++;
+      continue;
+    }
+    const marker = buf[i + 1];
+    const len = buf.readUInt16BE(i + 2);
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7) };
+    }
+    i += 2 + len;
+  }
+  return null;
+}
+
+function webpDimensions(buf: Buffer): { w: number; h: number } | null {
+  if (buf.length < 30 || buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WEBP") return null;
+  const tag = buf.toString("ascii", 12, 16);
+  if (tag === "VP8 ") {
+    return { w: buf.readUInt16LE(26) & 0x3fff, h: buf.readUInt16LE(28) & 0x3fff };
+  }
+  if (tag === "VP8L" && buf.length >= 25) {
+    const n = buf.readUInt32LE(21);
+    return { w: (n & 0x3fff) + 1, h: ((n >> 14) & 0x3fff) + 1 };
+  }
+  if (tag === "VP8X" && buf.length >= 30) {
+    return { w: 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16)), h: 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16)) };
+  }
+  return null;
+}
+
+export function readImageDimensions(ref: string): { w: number; h: number } | null {
+  const t = String(ref ?? "").trim();
+  if (!t) return null;
+  let buf: Buffer;
+  if (t.startsWith("data:image/")) {
+    const i = t.indexOf(",");
+    if (i < 0) return null;
+    buf = Buffer.from(t.slice(i + 1), "base64");
+  } else if (existsSync(t)) {
+    buf = readFileSync(t);
+  } else {
+    return null;
+  }
+  return pngDimensions(buf) ?? jpegDimensions(buf) ?? webpDimensions(buf);
+}
+
 function imageSrc(ref: string | undefined, label: string): string {
   const t = String(ref || "").trim();
   if (!t) return "";
@@ -59,9 +133,8 @@ function imageSrc(ref: string | undefined, label: string): string {
   throw new Error(`The ${label} file was not found: ${t}`);
 }
 
-type Frame = { src: string; portrait: boolean };
+type Frame = { src: string };
 
-/** One frame from the middle of up to three clips spread over the episode (first, middle, last). */
 function episodeFrames(clips: string[], work: string): Frame[] {
   const usable = clips.filter((c) => existsSync(c));
   if (!usable.length) return [];
@@ -79,89 +152,113 @@ function episodeFrames(clips: string[], work: string): Frame[] {
       const out = join(work, `frame-${i}.jpg`);
       execFileSync(ffmpeg, ["-y", "-v", "error", "-ss", String(Math.max(0, dur * 0.5)), "-i", clip, "-frames:v", "1", "-q:v", "2", out], { stdio: "ignore" });
       if (!existsSync(out)) continue;
-      const s = info.streams?.[0];
-      frames.push({ src: `data:image/jpeg;base64,${readFileSync(out).toString("base64")}`, portrait: !!s && s.height > s.width });
+      frames.push({ src: `data:image/jpeg;base64,${readFileSync(out).toString("base64")}` });
     } catch {
-      /* an unreadable clip just gives one frame fewer */
+      /* skip */
     }
   }
   return frames;
 }
 
-function coverHtml(opts: { block1: string; block2: string; logo: string; bg: string; bgSharp: boolean; cards: Frame[] }): string {
-  const { block1, block2, logo, bg, bgSharp, cards } = opts;
-  const portraitCards = cards.filter((c) => c.portrait);
-  const cardHtml = portraitCards.length
-    ? portraitCards
-        .map((c, i, all) => {
-          const spots = all.length === 1 ? [{ x: 1290, r: 0 }] : all.length === 2 ? [{ x: 1110, r: -5 }, { x: 1440, r: 5 }] : [{ x: 960, r: -7 }, { x: 1240, r: 0 }, { x: 1520, r: 7 }];
-          const s = spots[i];
-          return `<div class="card" style="left:${s.x}px;transform:rotate(${s.r}deg);z-index:${i === 1 || all.length === 1 ? 3 : 2}"><img src="${c.src}" alt=""></div>`;
-        })
-        .join("")
-    : cards[0]
-      ? `<div class="card wide"><img src="${cards[0].src}" alt=""></div>`
-      : "";
+function coverHtml(opts: {
+  title: string;
+  logo: string;
+  bg: string;
+  bgSharp: boolean;
+  logoPoster: boolean;
+  layout?: CoverLayout | null;
+}): string {
+  const { title, logo, bg, bgSharp, logoPoster, layout } = opts;
+  const L = layout ? normalizeCoverLayout(layout) : null;
+  const bgFit = bg ? `url(${bg}) center/cover` : "radial-gradient(ellipse at 50% 32%,#7a2b1c 0%,#2b120c 55%,#120b08 100%)";
+  const posterHtml = logo && logoPoster ? `<img class="poster" src="${esc(logo)}" alt="">` : "";
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><style>
     ${fontFace("CoverDisplay", "BeVietnamPro-Black.ttf", 900)}
     ${fontFace("CoverTag", "BeVietnamPro-ExtraBold.ttf", 800)}
     *{box-sizing:border-box;margin:0}
     html,body{width:${W}px;height:${H}px;overflow:hidden;background:#120b08}
-    .bg{position:absolute;inset:${bgSharp ? 0 : -60}px;background:${bg ? `url(${bg}) center/cover` : "radial-gradient(circle at 70% 40%,#7a2b1c 0%,#2b120c 55%,#120b08 100%)"};
-        ${bgSharp ? "" : "filter:blur(30px) brightness(.5) saturate(1.25);"}}
-    .glow{position:absolute;inset:0;background:radial-gradient(ellipse at 72% 50%,rgba(255,170,60,.22),transparent 60%)}
-    .card{position:absolute;top:110px;width:470px;height:836px;border-radius:22px;overflow:hidden;border:8px solid #fff;
-          box-shadow:0 30px 70px rgba(0,0,0,.55)}
-    .card img{width:100%;height:100%;object-fit:cover;display:block}
-    .card.wide{left:900px;top:190px;width:940px;height:529px}
-    .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(10,5,3,.92) 0%,rgba(10,5,3,.78) 34%,rgba(10,5,3,.25) 55%,transparent 68%)}
-    .col{position:absolute;left:84px;top:0;bottom:0;width:860px;display:flex;flex-direction:column;justify-content:center;gap:34px}
-    .logo{max-width:380px;max-height:190px;object-fit:contain;align-self:flex-start;display:block}
-    .b1{font-family:'CoverDisplay';font-weight:900;color:#FFD23F;line-height:1.04;letter-spacing:-.5px;
-        paint-order:stroke fill;-webkit-text-stroke:12px #241005;text-shadow:0 10px 30px rgba(0,0,0,.6);
-        overflow-wrap:break-word;text-wrap:balance}
-    .b2{align-self:flex-start;max-width:860px;font-family:'CoverTag';font-weight:800;color:#fff;line-height:1.18;
-        background:#E63946;padding:16px 30px 18px;border-radius:16px;box-shadow:0 14px 34px rgba(0,0,0,.45);text-wrap:balance}
+    .bg{position:absolute;inset:${bgSharp ? 0 : -48}px;z-index:0;background:${bgFit};
+        ${bgSharp ? "" : "filter:blur(28px) brightness(.52) saturate(1.2);"}}
+    .poster{position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover}
+    .glow{position:absolute;inset:0;z-index:2;background:radial-gradient(ellipse at 50% 28%,rgba(255,170,60,.18),transparent 62%)}
+    .shade{position:absolute;inset:0;z-index:2;background:linear-gradient(0deg,rgba(8,4,2,.94) 0%,rgba(8,4,2,.55) 28%,rgba(8,4,2,.12) 52%,transparent 68%)}
+    .col{position:absolute;left:54px;right:54px;bottom:96px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+    .logo{max-width:380px;max-height:160px;object-fit:contain;display:block;margin-bottom:20px}
+    .title{font-family:'CoverTag';font-weight:800;color:#fff;line-height:1.18;text-wrap:balance;max-width:100%;
+        background:#E63946;padding:14px 26px 16px;border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,.45)}
+    .logo-abs{position:absolute;z-index:3;object-fit:contain;display:block}
+    .col{z-index:3}
+    .text-abs{position:absolute;z-index:3;display:flex;align-items:flex-start;overflow:hidden;padding:4px}
+    .text-abs.center{justify-content:center;text-align:center}
+    .text-abs.right{justify-content:flex-end;text-align:right}
+    .text-abs .title{max-width:100%}
   </style></head><body>
-    <div class="bg"></div><div class="glow"></div>${cardHtml}<div class="shade"></div>
-    <div class="col">
-      ${logo ? `<img class="logo" src="${esc(logo)}" alt="">` : ""}
-      <div class="b1" id="b1">${esc(block1)}</div>
-      ${block2 ? `<div class="b2" id="b2">${esc(block2)}</div>` : ""}
-    </div>
+    <div class="bg"></div>${posterHtml}<div class="glow"></div><div class="shade"></div>
+    ${L ? layoutBodyHtml({ title, logo, L, logoPoster }) : legacyBodyHtml({ title, logo, logoPoster })}
     <script>
       function fit(el, max, min, lines) {
         if (!el) return;
         for (let s = max; s >= min; s -= 2) {
           el.style.fontSize = s + "px";
           const lh = parseFloat(getComputedStyle(el).lineHeight);
-          if (el.scrollHeight <= lh * lines + 40 && el.scrollWidth <= el.clientWidth + 1) break;
+          if (el.scrollHeight <= lh * lines + 36 && el.scrollWidth <= el.clientWidth + 1) break;
         }
       }
-      document.fonts.ready.then(() => { fit(document.getElementById("b1"), 136, 60, 3); fit(document.getElementById("b2"), 56, 30, 2); });
+      document.fonts.ready.then(() => {
+        const t = document.getElementById("title");
+        fit(t, Number(t?.dataset?.max || 48), 26, 3);
+      });
     </script>
   </body></html>`;
 }
 
+function legacyBodyHtml(opts: { title: string; logo: string; logoPoster: boolean }): string {
+  const { title, logo, logoPoster } = opts;
+  const showBadge = logo && !logoPoster;
+  return `<div class="col">
+      ${showBadge ? `<img class="logo" src="${esc(logo)}" alt="">` : ""}
+      <div class="title" id="title" data-max="48">${esc(title)}</div>
+    </div>`;
+}
+
+function layoutBodyHtml(opts: { title: string; logo: string; L: CoverLayout; logoPoster: boolean }): string {
+  const { title, logo, L, logoPoster } = opts;
+  const b = boxToPx(L.block2);
+  const max = L.block2.fontSize ?? 48;
+  let logoHtml = "";
+  if (logo && !logoPoster && L.logo) {
+    const lx = Math.round(L.logo.x * W);
+    const ly = Math.round(L.logo.y * H);
+    const lw = Math.round(L.logo.maxW * W);
+    const lh = Math.round(L.logo.maxH * H);
+    logoHtml = `<img class="logo-abs" style="left:${lx}px;top:${ly}px;max-width:${lw}px;max-height:${lh}px" src="${esc(logo)}" alt="">`;
+  } else if (logo && !logoPoster) {
+    logoHtml = `<img class="logo-abs" style="left:54px;top:72px;max-width:380px;max-height:160px" src="${esc(logo)}" alt="">`;
+  }
+  return `${logoHtml}
+    <div class="text-abs ${L.block2.align}" style="left:${b.left}px;top:${b.top}px;width:${b.width}px;height:${b.height}px">
+      <div class="title" id="title" data-max="${max}">${esc(title)}</div>
+    </div>`;
+}
+
 export async function renderEpisodeCover(input: CoverInput): Promise<CoverResult> {
-  const block1 = (input.block1 ?? defaultCoverBlock1(input.seriesName)).trim();
-  const block2 = (input.block2 ?? defaultCoverBlock2(input.episodeNo, input.hook)).trim();
-  if (!block1) throw new Error("Text block 1 (series name) is empty.");
-  const logo = imageSrc(input.logo, "series logo");
-  const work = mkdtempSync(join(tmpdir(), "episode-cover-"));
-  try {
-    const custom = imageSrc(input.backgroundImage, "background image");
-    const frames = custom ? [] : episodeFrames(input.clips ?? [], work);
-    const bg = custom || frames[1]?.src || frames[0]?.src || "";
-    const html = coverHtml({ block1, block2, logo, bg, bgSharp: !!custom, cards: frames });
+  const title = (input.block2 ?? input.block1 ?? "").trim() || defaultCoverTitle(input.episodeNo, input.hook);
+  const layout = input.layout ? normalizeCoverLayout(input.layout) : undefined;
+    const logoRef = String(input.logo || "").trim();
+    const logo = imageSrc(input.logo, "series logo");
+    const logoDims = readImageDimensions(logoRef || logo);
+    const logoPoster = logoDims ? isPortraitPosterLogo(logoDims.w, logoDims.h) : false;
+    const work = mkdtempSync(join(tmpdir(), "episode-cover-"));
+    try {
+      const custom = imageSrc(input.backgroundImage, "background image");
+      const frames = custom ? [] : episodeFrames(input.clips ?? [], work);
+      const bg = custom || frames[1]?.src || frames[0]?.src || "";
+      const html = coverHtml({ title, logo, bg, bgSharp: !!custom, logoPoster, layout });
     mkdirSync(join(input.out, ".."), { recursive: true });
     const part = `${input.out}.part.png`;
     await renderHtmlPng(W, H, html, part, async (page) => {
       await page.waitForTimeout(150);
-      const ok = await page.evaluate(
-        ([a, b]) => document.fonts.check(`900 40px CoverDisplay`, a) && (!b || document.fonts.check(`800 40px CoverTag`, b)),
-        [block1, block2] as const,
-      );
+      const ok = await page.evaluate((line) => document.fonts.check(`800 40px CoverTag`, line), title);
       if (!ok) throw new Error("The Vietnamese cover fonts did not load; the cover was not saved.");
     });
     renameSync(part, input.out);
@@ -169,8 +266,9 @@ export async function renderEpisodeCover(input: CoverInput): Promise<CoverResult
       path: input.out,
       logo_used: !!logo,
       background: custom ? "image" : frames.length ? `episode frames (${frames.length})` : "plain",
-      block1,
-      block2,
+      block1: "",
+      block2: title,
+      layout,
     };
   } finally {
     rmSync(work, { recursive: true, force: true });

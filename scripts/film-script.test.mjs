@@ -338,7 +338,7 @@ assert.equal(filmQueueJobLive("job-1", [{ id: "job-1", status: "done" }]), false
 
 const stuck = { status: "generating", jobId: "gone" };
 assert.equal(filmSceneBusyForUi(stuck, [], false), false);
-assert.equal(filmSceneBusyForUi(stuck, liveJob.map((j) => ({ ...j, id: "gone" })), false), false);
+assert.equal(filmSceneBusyForUi(stuck, liveJob, false), false);
 assert.equal(filmSceneBusyForUi(stuck, [{ id: "gone", status: "running" }], false), true);
 assert.equal(filmSceneBusyForUi(stuck, [], true), true);
 

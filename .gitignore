@@ -4,6 +4,11 @@ dist
 .env.*
 *.pem
 *.key
+gemini-key
+claude-key
+claude-config.json
+claude-models-cache.json
+film-series-creative.json
 .DS_Store
 .claude/
 _backup-merge-*/

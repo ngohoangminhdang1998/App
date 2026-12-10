@@ -144,10 +144,9 @@ try {
   const logoPng = join(scratch, "logo.png");
   ffmpeg(["-f", "lavfi", "-i", "color=c=orange:s=200x120", "-frames:v", "1", logoPng]);
   const logo = `data:image/png;base64,${readFileSync(logoPng).toString("base64")}`;
-  const { renderEpisodeCover, defaultCoverBlock1, defaultCoverBlock2 } = await import("../dist/film-cover.js");
-  assert.equal(defaultCoverBlock1("Mẹ bán mắm, con bán ế"), "MẸ BÁN MẮM, CON BÁN Ế");
-  assert.equal(defaultCoverBlock2(1, "Hook"), "TẬP 01 – HOOK");
-  assert.equal(defaultCoverBlock2(12, ""), "TẬP 12");
+  const { renderEpisodeCover, defaultCoverTitle } = await import("../dist/film-cover.js");
+  assert.equal(defaultCoverTitle(1, "Hook"), "001 – HOOK");
+  assert.equal(defaultCoverTitle(12, ""), "012");
   const coverOut = join(dirs.cover, ep.episodeCoverName(1));
   const cover = await renderEpisodeCover({
     seriesName: ref.name,
@@ -158,12 +157,12 @@ try {
     out: coverOut,
   });
   assert.equal(cover.logo_used, true);
-  assert.equal(cover.block1, "MẸ BÁN MẮM, CON BÁN Ế");
-  assert.equal(cover.block2, "TẬP 01 – HOOK");
-  assert.deepEqual(probe(coverOut, "stream=width,height").slice(0, 2).map(Number), [1920, 1080]);
-  const noLogo = await renderEpisodeCover({ seriesName: ref.name, episodeNo: 2, hook: "", block2: "TẬP 02 – ĐẶC BIỆT", clips: [c1], out: join(dirs.cover, "Episode_002_Cover.png") });
+  assert.equal(cover.block1, "");
+  assert.equal(cover.block2, "001 – HOOK");
+  assert.deepEqual(probe(coverOut, "stream=width,height").slice(0, 2).map(Number), [1080, 1920]);
+  const noLogo = await renderEpisodeCover({ seriesName: ref.name, episodeNo: 2, hook: "", block2: "002 – ĐẶC BIỆT", clips: [c1], out: join(dirs.cover, "Episode_002_Cover.png") });
   assert.equal(noLogo.logo_used, false, "no logo is invented");
-  ok(`cover: 1920x1080 PNG with Vietnamese text and the series logo (${coverOut})`);
+  ok(`cover: 1080x1920 PNG with Vietnamese text and the series logo (${coverOut})`);
 
   // ---- queue: a clip already in Flow is finished, never generated again ----------------------------------------
   const film_episode = { series_id: s1, episode_no: 1, scene_no: 4, attempt_id: "series_001_episode_001_scene_004_attempt_001" };

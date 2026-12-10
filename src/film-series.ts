@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
+import { extname, join, resolve, sep } from "node:path";
 import { HOME_DIR } from "./chrome.js";
+import type { CoverLayout } from "./film-cover-layout.js";
 
 const FILE = join(HOME_DIR, "film-series.json");
 const LOGO_DIR = join(HOME_DIR, "series-logos");
@@ -11,6 +12,15 @@ export type FilmSeriesRecord = {
   no: string;
   name: string;
   logo?: string;
+  /** Creative bible: premise & direction (per series). */
+  premise?: string;
+  /** Creative bible: story rules (per series). */
+  story_rules?: string;
+  /** Default episode cover title/safe-zone layout for new episodes. */
+  cover_layout_default?: CoverLayout;
+  /** Layout editor preview only (not used on real covers). */
+  cover_sample_episode_no?: number;
+  cover_sample_hook?: string;
   created_at: string;
   updated_at: string;
 };
@@ -50,12 +60,38 @@ function sortSeries(rows: FilmSeriesRecord[]): FilmSeriesRecord[] {
   });
 }
 
-function assertLogo(logo?: string): string | undefined {
+const LOGO_EXT: Record<string, string> = {
+  "image/png": ".png",
+  "image/jpeg": ".jpg",
+  "image/jpg": ".jpg",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+};
+
+function logoUnderHome(path: string): boolean {
+  const resolved = resolve(path);
+  const home = resolve(HOME_DIR);
+  return resolved === home || resolved.startsWith(home + sep);
+}
+
+function saveLogoDataUrl(dataUrl: string, seriesId: string): string {
+  const m = /^data:(image\/[\w+.-]+);base64,([\s\S]+)$/i.exec(dataUrl.trim());
+  if (!m) throw new Error("Logo data URL is not a valid image.");
+  const mime = m[1].toLowerCase();
+  const ext = LOGO_EXT[mime] ?? ".png";
+  mkdirSync(LOGO_DIR, { recursive: true });
+  const path = join(LOGO_DIR, `${seriesId}${ext}`);
+  writeFileSync(path, Buffer.from(m[2], "base64"));
+  return path;
+}
+
+function normalizeLogoRef(logo: string, seriesId: string): string | undefined {
   const t = String(logo || "").trim();
   if (!t) return undefined;
-  if (t.startsWith("data:image/") && t.length < 800_000) return t;
-  if (t.length < 600 && !t.includes("\n")) return t;
-  throw new Error("Logo must be a small image (PNG/JPEG) or a short URL.");
+  if (t.startsWith("data:image/")) return saveLogoDataUrl(t, seriesId);
+  if (/^https?:\/\//i.test(t)) return t;
+  if (existsSync(t) && logoUnderHome(t)) return t;
+  throw new Error("Logo must be an image path under TedVerse storage, a data image URL, or an http(s) URL.");
 }
 
 export function listFilmSeries(): FilmSeriesRecord[] {
@@ -69,7 +105,8 @@ export function getFilmSeries(id: string): FilmSeriesRecord | undefined {
 
 function resolveLogo(
   input: { logo?: string | null; clear_logo?: boolean },
-  prev?: FilmSeriesRecord,
+  prev: FilmSeriesRecord | undefined,
+  seriesId: string,
 ): string | undefined {
   if (input.clear_logo) return undefined;
   if (input.logo === "" || input.logo === null) return undefined;
@@ -77,7 +114,7 @@ function resolveLogo(
   if (raw == null || raw === undefined) return prev?.logo;
   const t = String(raw).trim();
   if (!t) return prev?.logo;
-  return assertLogo(t);
+  return normalizeLogoRef(t, seriesId);
 }
 
 /** MAX(numeric series No) + 1, three digits ("004"). Counting records would reuse numbers after a delete. */
@@ -89,12 +126,23 @@ export function nextSeriesNo(rows: FilmSeriesRecord[] = load().series): string {
   return String(max + 1).padStart(3, "0");
 }
 
+function optionalText(patch: string | null | undefined, prev?: string): string | undefined {
+  if (patch === undefined) return prev;
+  const t = String(patch ?? "").trim();
+  return t || undefined;
+}
+
 export function upsertFilmSeries(input: {
   id?: string;
   no?: string;
   name: string;
   logo?: string | null;
   clear_logo?: boolean;
+  premise?: string | null;
+  story_rules?: string | null;
+  cover_layout_default?: CoverLayout | null;
+  cover_sample_episode_no?: number | null;
+  cover_sample_hook?: string | null;
 }): FilmSeriesRecord {
   const name = String(input.name || "").trim();
   if (!name) throw new Error("Series name is required.");
@@ -107,12 +155,32 @@ export function upsertFilmSeries(input: {
   // A new series is numbered here, in the same synchronous step that saves it, so two quick saves never share a No.
   const no = normalizeNo(input.no ?? "") || prev?.no || nextSeriesNo(s.series);
   const id = givenId || randomUUID();
-  const logo = resolveLogo(input, prev);
+  const logo = resolveLogo(input, prev, id);
   const row: FilmSeriesRecord = {
     id,
     no,
     name,
     logo,
+    premise: optionalText(input.premise, prev?.premise),
+    story_rules: optionalText(input.story_rules, prev?.story_rules),
+    cover_layout_default:
+      input.cover_layout_default === null
+        ? undefined
+        : input.cover_layout_default !== undefined
+          ? input.cover_layout_default
+          : prev?.cover_layout_default,
+    cover_sample_episode_no:
+      input.cover_sample_episode_no === null
+        ? undefined
+        : input.cover_sample_episode_no !== undefined
+          ? Math.min(999, Math.max(1, Math.floor(Number(input.cover_sample_episode_no) || 1)))
+          : prev?.cover_sample_episode_no,
+    cover_sample_hook:
+      input.cover_sample_hook === null
+        ? undefined
+        : input.cover_sample_hook !== undefined
+          ? String(input.cover_sample_hook).trim() || undefined
+          : prev?.cover_sample_hook,
     created_at: prev?.created_at ?? now,
     updated_at: now,
   };

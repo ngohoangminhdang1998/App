@@ -106,3 +106,111 @@ export function ensurePromptDialogueDensity(prompt: string): string {
   }
   return `${t}\n\n${block}`.replace(/\n{3,}/g, "\n\n").trim();
 }
+
+/** Google Flow @ tags for "Mẹ bán mắm ruốc, con bán ế" — exact asset names, no plain-text substitutes. */
+export const MAM_RUOC_FLOW_CAST = new Set([
+  "BAOANHMAMRUOC",
+  "DEN",
+  "CHIBOCAP",
+  "HAIGA",
+  "TIN",
+  "KHOADAUBO",
+  "BALANLOAPHUONG",
+  "BATHUDRAMA",
+]);
+
+export const PROMPT_V3_VOICE_IDENTITY_LOCK = `STRICT CHARACTER VOICE IDENTITY PRESERVATION:
+Use the exact original voice identity associated with each selected Google Flow character asset.
+Do not create, replace, reinterpret, or modify the character's established voice.
+Do not substitute a different voice.
+Do not change the character's perceived gender, vocal age, accent, pitch, timbre, or recognizable voice identity.
+Keep the same recognizable character voice across all scenes and episodes.
+Only emotional delivery may change according to the scene (happiness, anger, surprise, frustration, sarcasm, excitement, fear, laughter, whispering, shouting).
+Emotional performance must never redefine the character's underlying voice identity.
+Use the actual selected Google Flow character asset, not a newly invented text-only character.
+Do not add invented voice descriptions (for example "deep male voice" or "sweet female voice") that may conflict with the assigned Flow voice.
+Prompt-level instruction only — Google's internal voice selection is not guaranteed by text alone.`;
+
+export const PROMPT_V3_COMEDY_SITCOM_SCENE = `COMEDY DIRECTION (Vietnamese family sitcom — "Mẹ bán mắm ruốc, con bán ế"):
+Entertainment-first (~80% comedy, ~20% natural product touch). Modern Vietnamese humor: sarcastic banter, misunderstandings, playful arguments, exaggerated-but-believable reactions, expressive faces, spontaneous interruptions, memorable punchlines.
+Mắm Ruốc Dì Oanh may appear naturally in the story when it fits a joke — never force ad copy or hard-sell lines into every beat.`;
+
+export const PROMPT_V3_COMEDY_PERFORMANCE_HINT = `Natural Vietnamese comedic timing: brief pauses before punchlines, playful sarcasm, spontaneous conversational overlaps where funny, clear lipsync, expressive but realistic faces and body language — never robotic or stiff ad-read delivery.`;
+
+const VOICE_LOCK_MARKER = /STRICT CHARACTER VOICE IDENTITY PRESERVATION/i;
+const COMEDY_SCENE_MARKER = /COMEDY DIRECTION \(Vietnamese family sitcom/i;
+const MENTION_TAG = /@([\p{L}][\p{L}\p{N}_]*)/gu;
+
+export function promptHasVoiceIdentityLock(prompt: string): boolean {
+  return VOICE_LOCK_MARKER.test(String(prompt ?? ""));
+}
+
+export function promptMentionsFlowCast(prompt: string, cast: Set<string> = MAM_RUOC_FLOW_CAST): boolean {
+  const text = String(prompt ?? "");
+  for (const m of text.matchAll(MENTION_TAG)) {
+    const name = (m[1] || "").toUpperCase();
+    if (cast.has(name)) return true;
+  }
+  return false;
+}
+
+export function promptHasFlowCharacterMention(prompt: string): boolean {
+  for (const m of String(prompt ?? "").matchAll(MENTION_TAG)) {
+    const name = (m[1] || "").trim();
+    if (name && name.toLowerCase() !== "character" && name.toLowerCase() !== "characters") return true;
+  }
+  return false;
+}
+
+function insertAfterSectionHeader(text: string, section: string, block: string): string {
+  const header = new RegExp(`(^|\\n)([ \\t]*${section}[ \\t]*:\\s*\\n)`, "i");
+  const m = header.exec(text);
+  if (!m || m.index == null) return text;
+  const insertAt = m.index + m[0].length;
+  return `${text.slice(0, insertAt)}${block}\n\n${text.slice(insertAt)}`.replace(/\n{3,}/g, "\n\n");
+}
+
+/** Inserts voice lock under CHARACTER: when the prompt uses @Flow character tags. */
+export function ensurePromptVoiceIdentityLock(prompt: string): string {
+  let t = String(prompt ?? "").replace(/\r\n/g, "\n").trim();
+  if (!t || !promptHasFlowCharacterMention(t) || promptHasVoiceIdentityLock(t)) return t;
+  if (!/\bCHARACTER\s*:/i.test(t)) return t;
+  return insertAfterSectionHeader(t, "CHARACTER", PROMPT_V3_VOICE_IDENTITY_LOCK);
+}
+
+/** Sitcom + product balance when the official mam ruốc cast @ tags appear. */
+export function ensurePromptComedySitcom(prompt: string): string {
+  let t = String(prompt ?? "").replace(/\r\n/g, "\n").trim();
+  if (!t || !promptMentionsFlowCast(t) || COMEDY_SCENE_MARKER.test(t)) return t;
+  if (!/\bSCENE\s*:/i.test(t)) return t;
+  return insertAfterSectionHeader(t, "SCENE", PROMPT_V3_COMEDY_SITCOM_SCENE);
+}
+
+/** Scene-specific performance guidance under PERFORMANCE: (skipped if already present). */
+export function ensurePromptComedyPerformance(prompt: string): string {
+  let t = String(prompt ?? "").replace(/\r\n/g, "\n").trim();
+  if (!t || !/\bPERFORMANCE\s*:/i.test(t)) return t;
+  if (/comedic timing/i.test(t) && /sarcasm/i.test(t)) return t;
+  if (!promptMentionsFlowCast(t) && !promptHasFlowCharacterMention(t)) return t;
+
+  const perf = /\bPERFORMANCE\s*:\s*\n([\s\S]*?)(?=\n[ \t]*(?:CAMERA|AUDIO|VISUAL TEXT RESTRICTION|DIALOGUE DENSITY)\s*:|$)/i.exec(t);
+  if (!perf) {
+    return insertAfterSectionHeader(t, "PERFORMANCE", PROMPT_V3_COMEDY_PERFORMANCE_HINT);
+  }
+  const body = perf[1].trim();
+  if (/comedic timing/i.test(body)) return t;
+  const merged = body ? `${body}\n${PROMPT_V3_COMEDY_PERFORMANCE_HINT}` : PROMPT_V3_COMEDY_PERFORMANCE_HINT;
+  return t.replace(perf[0], `PERFORMANCE:\n${merged}\n`);
+}
+
+/** V2/V3 video prompts: voice lock + comedy + existing on-screen-text and dialogue density guards. */
+export function ensureFlowVideoPromptEnhancements(prompt: string): string {
+  let t = String(prompt ?? "").replace(/\r\n/g, "\n").trim();
+  if (!t) return t;
+  t = ensurePromptVoiceIdentityLock(t);
+  t = ensurePromptComedySitcom(t);
+  t = ensurePromptComedyPerformance(t);
+  t = ensurePromptVisualTextRestriction(t);
+  t = ensurePromptDialogueDensity(t);
+  return t.replace(/\n{3,}/g, "\n\n").trim();
+}

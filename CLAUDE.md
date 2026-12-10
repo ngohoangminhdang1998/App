@@ -747,7 +747,7 @@ The preview tool could not read the project while it lived in ~/Desktop; check t
  ~/.flow-mcp/film-episodes.json (episode MAX+1 per series, first 001) and film-series.json (series MAX+1). Merge
  (film_episode_merge) is local-only, scene order, refuses gaps/duplicates, stream copy when compatible else re-encode,
  written to .part then renamed. Cover (film_episode_cover, src/film-cover.ts): headless system Chrome, Be Vietnam Pro
- (assets/fonts, OFL), series logo drawn as stored (none if the series has none), two editable text blocks, 1920x1080.
+ (assets/fonts, OFL), series logo drawn as stored (none if the series has none), two editable text blocks, 1080x1920 (9:16).
  Video tiles have NO stable id in the DOM (mapped 2026-12-06: only aria-label + signed asb/ src), hence title + grid
  position tracking. Verified: scripts/film-episode.test.mjs (npm test), scripts/panel-episode-check.mjs (real Studio
  page, queue stubbed: double click, download retry, cleanup retry, reload mid-run, cover-only regenerate), and

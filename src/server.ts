@@ -24,6 +24,7 @@ function loadOrCreateToken(): string {
   return randomBytes(TOKEN_BYTES).toString("hex");
 }
 const UPLOAD_DIR = join(HOME_DIR, "uploads");
+const SERIES_LOGO_DIR = join(HOME_DIR, "series-logos");
 const STUDIO_HTML = fileURLToPath(new URL("../studio/index.html", import.meta.url));
 const STUDIO_ASSETS = fileURLToPath(new URL("../studio/assets", import.meta.url));
 const STUDIO_FAVICON = join(STUDIO_ASSETS, "favicon-32.png");
@@ -62,7 +63,7 @@ const inside = (file: string, dir: string) => resolve(file).startsWith(resolve(d
 function sendMedia(req: IncomingMessage, res: ServerResponse, file: string) {
   const filmsRoots = [effectiveOutputRoot(), defaultOutputRoot()];
   const allowedFilms = filmsRoots.some((root) => inside(file, root));
-  if (!(allowedFilms || inside(file, UPLOAD_DIR) || inside(file, CAPTIONS_DIR)) || !existsSync(file)) return json(res, 404, { error: "Not found." });
+  if (!(allowedFilms || inside(file, UPLOAD_DIR) || inside(file, CAPTIONS_DIR) || inside(file, SERIES_LOGO_DIR)) || !existsSync(file)) return json(res, 404, { error: "Not found." });
   const { size } = statSync(file);
   const type = MIME[extname(file).toLowerCase()] ?? "application/octet-stream";
   const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
@@ -154,6 +155,12 @@ export async function startServer(core: Core): Promise<ServerRole> {
         res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
         return res.end(readFileSync(file));
       }
+      if (req.method === "GET" && url.pathname === "/film-cover-layout.js") {
+        const file = fileURLToPath(new URL("../dist/film-cover-layout.js", import.meta.url));
+        if (!existsSync(file)) return json(res, 404, { error: "film-cover-layout.js is missing. Run npm run build." });
+        res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
+        return res.end(readFileSync(file));
+      }
 
       const given = req.headers["x-flow-token"] ?? url.searchParams.get("token");
       if (given !== token) return json(res, 401, { error: "Missing or wrong token." });
@@ -169,7 +176,7 @@ export async function startServer(core: Core): Promise<ServerRole> {
 
       const method = url.pathname.match(/^\/api\/(\w+)$/)?.[1] as keyof Core | undefined;
       if (req.method === "POST" && method && typeof core[method] === "function") {
-        const raw = (await readBody(req, 1024 * 1024)).toString() || "{}";
+        const raw = (await readBody(req, MAX_UPLOAD)).toString() || "{}";
         const shape = (shapes as Record<string, z.ZodRawShape>)[method];
         const args = shape ? z.object(shape).parse(JSON.parse(raw)) : undefined;
         return json(res, 200, await (core[method] as (a: unknown) => Promise<unknown>)(args));
